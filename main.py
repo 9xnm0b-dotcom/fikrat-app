@@ -37,7 +37,7 @@ class DefaultLoginScreen(BoxLayout):
         )
         self.add_widget(self.password_input)
 
-        self.status_label = Label(text=f"UI v{UI_VERSION}", size_hint_y=None, height=34)
+        self.status_label = Label(text=f"UI v{UI_VERSION}", size_hint_y=None, height=48)
         self.add_widget(self.status_label)
 
         self.submit_btn = Button(text="Login", size_hint_y=None, height=48)
@@ -71,15 +71,16 @@ class DefaultLoginScreen(BoxLayout):
         UrlRequest(
             url,
             on_success=self.on_meta_loaded,
-            on_failure=self.on_net_error,
+            on_failure=self.on_http_fail,
             on_error=self.on_net_error,
+            timeout=15,
         )
 
     def on_meta_loaded(self, req, data):
         try:
             meta = json.loads(data) if isinstance(data, str) else data
         except Exception:
-            self.status_label.text = "Bad update metadata"
+            self.status_label.text = "Invalid update metadata JSON"
             return
 
         remote_ver = str(meta.get("version", UI_VERSION))
@@ -89,13 +90,14 @@ class DefaultLoginScreen(BoxLayout):
         if remote_ver != UI_VERSION and patch_url:
             ota_dir = App.get_running_app().ota_dir()
             dest = os.path.join(ota_dir, filename)
-            self.status_label.text = f"Fetching v{remote_ver}..."
+            self.status_label.text = f"Downloading v{remote_ver}..."
             UrlRequest(
                 patch_url,
                 file_path=dest,
                 on_success=lambda r, d: self.on_patch_saved(remote_ver, dest),
-                on_failure=self.on_net_error,
+                on_failure=self.on_http_fail,
                 on_error=self.on_net_error,
+                timeout=20,
             )
         else:
             self.status_label.text = "Already on latest UI"
@@ -110,8 +112,12 @@ class DefaultLoginScreen(BoxLayout):
                 return
         self.status_label.text = f"Saved {ver}"
 
+    def on_http_fail(self, req, err):
+        code = getattr(req.resp_status, "status", None) or req.resp_status or "HTTP error"
+        self.status_label.text = f"Update failed ({code})"
+
     def on_net_error(self, req, err):
-        self.status_label.text = "Network error"
+        self.status_label.text = f"Network error: {str(err)[:60]}"
 
     def on_submit(self, instance):
         username = self.username_input.text.strip()
@@ -134,6 +140,7 @@ class DefaultLoginScreen(BoxLayout):
             on_success=self.on_auth_success,
             on_failure=self.on_auth_failure,
             on_error=self.on_net_error,
+            timeout=15,
         )
 
     def on_auth_success(self, req, data):
