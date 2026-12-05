@@ -5,12 +5,33 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Build APK with Official Kivy Container
+      - name: Build Fikrat APK Cleanly
         run: |
           docker run --rm --entrypoint /bin/bash \
             -v "$PWD":/home/user/hostcwd \
             -w /home/user/hostcwd \
-            kivy/buildozer:latest -c "yes | buildozer -v android debug"
+            kivy/buildozer:latest -c '
+              set -e
+              export ANDROID_SDK_ROOT="/root/.buildozer/android/platform/android-sdk"
+              mkdir -p "$ANDROID_SDK_ROOT"
+              if [ -d "/home/user/.buildozer/android/platform/android-sdk" ]; then
+                cp -rn /home/user/.buildozer/android/platform/android-sdk/* "$ANDROID_SDK_ROOT/" || true
+              fi
+              SDKMGR=$(find / -name "sdkmanager" 2>/dev/null | head -n 1)
+              yes | "$SDKMGR" --sdk_root="$ANDROID_SDK_ROOT" --licenses > /dev/null 2>&1 || true
+              yes | "$SDKMGR" --sdk_root="$ANDROID_SDK_ROOT" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+              python3 -c "
+          import glob, re
+          for path in glob.glob(\"/home/user/.venv/lib/python*/site-packages/buildozer/targets/android.py\"):
+              with open(path, \"r\") as f:
+                  code = f.read()
+              code = re.sub(r\"build_tools_versions\s*=\s*.*\", \"build_tools_versions = [\x2733.0.2\x27]\", code)
+              code = code.replace(\"38.0.0rc1\", \"33.0.2\")
+              with open(path, \"w\") as f:
+                  f.write(code)
+          "
+              yes | buildozer -v android debug
+            '
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
