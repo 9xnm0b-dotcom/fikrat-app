@@ -8,11 +8,11 @@ jobs:
       - name: Fix Permissions
         run: sudo chmod -R 777 .
       - name: Build APK with Official Kivy Container
-        uses: docker://kivy/buildozer:latest
-        env:
-          FORCE_ROOT: '1'
-        with:
-          args: -v android debug
+        run: |
+          docker run --rm --user user \
+            -v "$PWD":/home/user/hostcwd \
+            -w /home/user/hostcwd \
+            kivy/buildozer:latest -v android debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
