@@ -15,15 +15,17 @@ UI_VERSION = "1.0"
 
 class LoginScreen(BoxLayout):
     def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", padding=24, spacing=14, **kwargs)
+        super().__init__(orientation="vertical", padding=24, spacing=12, **kwargs)
+        self.is_register_mode = False
 
-        self.add_widget(Label(text="Fikrat Login", font_size="24sp", size_hint_y=None, height=48))
+        self.title_label = Label(text="Fikrat Login", font_size="24sp", size_hint_y=None, height=46)
+        self.add_widget(self.title_label)
 
         self.username_input = TextInput(
             hint_text="Username",
             multiline=False,
             size_hint_y=None,
-            height=48,
+            height=46,
         )
         self.add_widget(self.username_input)
 
@@ -32,22 +34,39 @@ class LoginScreen(BoxLayout):
             password=True,
             multiline=False,
             size_hint_y=None,
-            height=48,
+            height=46,
         )
         self.add_widget(self.password_input)
 
         self.status_label = Label(text=f"UI v{UI_VERSION}", size_hint_y=None, height=34)
         self.add_widget(self.status_label)
 
-        login_btn = Button(text="Login", size_hint_y=None, height=50)
-        login_btn.bind(on_press=self.on_login)
-        self.add_widget(login_btn)
+        self.submit_btn = Button(text="Login", size_hint_y=None, height=48)
+        self.submit_btn.bind(on_press=self.on_submit)
+        self.add_widget(self.submit_btn)
 
-        fast_update_btn = Button(text="Fast Update", size_hint_y=None, height=44)
+        self.switch_btn = Button(text="Create New Account", size_hint_y=None, height=44)
+        self.switch_btn.bind(on_press=self.toggle_mode)
+        self.add_widget(self.switch_btn)
+
+        fast_update_btn = Button(text="Fast Update", size_hint_y=None, height=42)
         fast_update_btn.bind(on_press=self.check_fast_update)
         self.add_widget(fast_update_btn)
 
         Clock.schedule_once(lambda dt: self.apply_saved_patch(), 0.2)
+
+    def toggle_mode(self, instance):
+        self.is_register_mode = not self.is_register_mode
+        if self.is_register_mode:
+            self.title_label.text = "Fikrat Register"
+            self.submit_btn.text = "Create Account"
+            self.switch_btn.text = "Back to Login"
+            self.status_label.text = "Enter new username and password"
+        else:
+            self.title_label.text = "Fikrat Login"
+            self.submit_btn.text = "Login"
+            self.switch_btn.text = "Create New Account"
+            self.status_label.text = f"UI v{UI_VERSION}"
 
     def _ota_dir(self):
         base = App.get_running_app().user_data_dir if App.get_running_app() else "."
@@ -109,9 +128,9 @@ class LoginScreen(BoxLayout):
         self._run_patch_file(dest, f"v{ver}")
 
     def on_net_error(self, req, err):
-        self.status_label.text = "Network error during update"
+        self.status_label.text = "Network error"
 
-    def on_login(self, instance):
+    def on_submit(self, instance):
         username = self.username_input.text.strip()
         password = self.password_input.text.strip()
 
@@ -119,7 +138,33 @@ class LoginScreen(BoxLayout):
             self.status_label.text = "Enter username and password"
             return
 
-        self.status_label.text = f"Connecting to {DEFAULT_SERVER_URL}..."
+        endpoint = "/api/register" if self.is_register_mode else "/api/login"
+        url = f"{DEFAULT_SERVER_URL.rstrip('/')}{endpoint}"
+        payload = json.dumps({"username": username, "password": password})
+        headers = {"Content-Type": "application/json"}
+
+        self.status_label.text = "Creating account..." if self.is_register_mode else "Logging in..."
+        UrlRequest(
+            url,
+            req_body=payload,
+            req_headers=headers,
+            on_success=self.on_auth_success,
+            on_failure=self.on_auth_failure,
+            on_error=self.on_net_error,
+        )
+
+    def on_auth_success(self, req, data):
+        res = json.loads(data) if isinstance(data, str) else data
+        msg = res.get("message", "Success")
+        user = res.get("username", "")
+        self.status_label.text = f"{msg}: {user}"
+
+    def on_auth_failure(self, req, data):
+        try:
+            res = json.loads(data) if isinstance(data, str) else data
+            self.status_label.text = res.get("error", "Request failed")
+        except Exception:
+            self.status_label.text = "Auth failed"
 
 
 class FikratApp(App):
