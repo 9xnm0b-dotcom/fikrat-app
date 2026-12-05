@@ -4,6 +4,8 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.network.urlrequest import UrlRequest
+from kivy.clock import Clock
+import importlib.util
 import json
 import os
 
@@ -45,11 +47,29 @@ class LoginScreen(BoxLayout):
         fast_update_btn.bind(on_press=self.check_fast_update)
         self.add_widget(fast_update_btn)
 
+        Clock.schedule_once(lambda dt: self.apply_saved_patch(), 0.2)
+
     def _ota_dir(self):
         base = App.get_running_app().user_data_dir if App.get_running_app() else "."
         path = os.path.join(base, "ota")
         os.makedirs(path, exist_ok=True)
         return path
+
+    def apply_saved_patch(self):
+        patch_path = os.path.join(self._ota_dir(), "ui_patch.py")
+        if os.path.isfile(patch_path):
+            self._run_patch_file(patch_path, "v1.1")
+
+    def _run_patch_file(self, path, ver):
+        try:
+            spec = importlib.util.spec_from_file_location("fikrat_ui_patch", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if hasattr(mod, "apply_ui_patch"):
+                mod.apply_ui_patch(self)
+                self.status_label.text = f"Applied {ver}"
+        except Exception as exc:
+            self.status_label.text = f"Patch error: {exc}"
 
     def check_fast_update(self, instance):
         self.status_label.text = "Checking fast update..."
@@ -86,7 +106,7 @@ class LoginScreen(BoxLayout):
             self.status_label.text = "Already on latest UI"
 
     def on_patch_saved(self, ver, dest):
-        self.status_label.text = f"Applied v{ver} ({os.path.basename(dest)})"
+        self._run_patch_file(dest, f"v{ver}")
 
     def on_net_error(self, req, err):
         self.status_label.text = "Network error during update"
