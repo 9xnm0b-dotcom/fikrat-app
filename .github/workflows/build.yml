@@ -5,14 +5,12 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Fix Permissions
-        run: sudo chmod -R 777 .
       - name: Build APK with Official Kivy Container
         run: |
-          docker run --rm --user user \
+          docker run --rm --entrypoint /bin/bash \
             -v "$PWD":/home/user/hostcwd \
             -w /home/user/hostcwd \
-            kivy/buildozer:latest -v android debug
+            kivy/buildozer:latest -c "yes | buildozer -v android debug"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
