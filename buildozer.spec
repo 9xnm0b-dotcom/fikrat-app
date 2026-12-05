@@ -17,5 +17,5 @@ android.accept_sdk_license = True
 [buildozer]
 log_level = 2
 warn_on_root = 1
-android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
-android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
+android.sdk_path = /usr/local/lib/android/sdk
+android.sdk_path = /usr/local/lib/android/sdk
