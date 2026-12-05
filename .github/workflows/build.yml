@@ -5,13 +5,16 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Build Fikrat APK
+      - name: Build Fikrat APK Clean
         run: |
           docker run --rm --entrypoint /bin/bash \
             -v "$PWD":/home/user/hostcwd \
             -w /home/user/hostcwd \
             kivy/buildozer:latest -c '
               set -e
+              rm -rf .buildozer bin
+              export ANDROID_ACCEPT_SDK_LICENSE=1
+              /home/user/.venv/bin/pip install --quiet --force-reinstall --no-cache-dir "setuptools<70" "wheel" "cython==0.29.36"
               yes | buildozer -v android debug || true
               REAL_SDKMGR=$(find /root/.buildozer /home/user/.buildozer -name "sdkmanager" -type f 2>/dev/null | head -n 1)
               if [ -n "$REAL_SDKMGR" ] && [ ! -f "${REAL_SDKMGR}.orig" ]; then
