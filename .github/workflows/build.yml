@@ -11,7 +11,14 @@ jobs:
             -v "$PWD":/home/user/hostcwd \
             -w /home/user/hostcwd \
             kivy/buildozer:latest -c '
-              python3 -c "import glob; [open(p, \"w\").write(open(p).read().replace(\"38.0.0rc1\", \"33.0.2\")) for p in glob.glob(\"/home/user/.venv/lib/python*/site-packages/buildozer/**/*.py\", recursive=True)]"
+              set -e
+              yes | buildozer -v android debug || true
+              REAL_SDKMGR=$(find /root/.buildozer /home/user/.buildozer -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+              if [ -n "$REAL_SDKMGR" ] && [ ! -f "${REAL_SDKMGR}.orig" ]; then
+                mv "$REAL_SDKMGR" "${REAL_SDKMGR}.orig"
+                echo "IyEvYmluL2Jhc2gKQVJHUz0oKQpmb3IgYSBpbiAiJEAiOyBkbwogIGlmIFtbICIkYSIgPT0gKjM4LjAuMHJjMSogXV07IHRoZW4KICAgIEFSR1MrPSgiYnVpbGQtdG9vbHM7MzMuMC4yIikKICBlbHNlCiAgICBBUkdTKz0oIiRhIikKICBmaQpkb25lCk1FX1BBVEg9JChyZWFkbGluayAtZiAiJDAiKQpleGVjICIke01FX1BBVEh9Lm9yaWciICIke0FSR1NbQF19Igo=" | base64 -d > "$REAL_SDKMGR"
+                chmod +x "$REAL_SDKMGR"
+              fi
               yes | buildozer -v android debug
             '
       - name: Upload APK
