@@ -1,4 +1,4 @@
-import json, threading, time
+import json, threading, time, ssl
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from kivy.app import App
@@ -13,6 +13,7 @@ from kivy.core.window import Window
 import websocket
 
 Window.softinput_mode = "below_target"
+SSL_CTX = ssl._create_unverified_context()
 
 class LoginScreen(Screen):
     def __init__(self, **Kw):
@@ -53,13 +54,16 @@ class LoginScreen(Screen):
     def _req(self, base, mode, payload):
         try:
             req = Request(f"{base}/api/{mode}", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-            res = json.loads(urlopen(req, timeout=10).read().decode())
+            res = json.loads(urlopen(req, timeout=12, context=SSL_CUX).read().decode())
             if res.get("ok"):
                 Clock.schedule_once(lambda dt: App.get_running_app().on_logged_in(base, res["token"], res["user"]))
             else:
                 Clock.schedule_once(lambda dt: setattr(self.status, "text", res.get("error", "Failed")))
         except HTTPError as e:
-            err = json.loads(e.read().decode()).get("error", str(e))
+            try:
+                err = json.loads(e.read().decode()).get("error", str(e))
+            except Exception:
+                err = str(e)
             Clock.schedule_once(lambda dt: setattr(self.status, "text", err))
         except Exception as e:
             Clock.schedule_once(lambda dt: setattr(self.status, "text", f"Error: {e}"))
@@ -92,7 +96,7 @@ class UsersScreen(Screen):
         app = App.get_running_app()
         try:
             req = Request(f"{app.base_url}/api/users", headers={"Authorization": f"Bearer {app.token}"})
-            res = json.loads(urlopen(req, timeout=10).read().decode())
+            res = json.loads(urlopen(req, timeout=12, context=SSL_CTX).read().decode())
             if res.get("ok"):
                 Clock.schedule_once(lambda dt: self._render(res["users"]))
         except Exception:
@@ -112,7 +116,7 @@ class ChatScreen(Screen):
         self.peer = None
         root = BoxLayout(orientation="vertical", padding=10, spacing=8)
         top = BoxLayout(size_hint_y=0.1, spacing=10)
-        b_back = Button(text="Logout / Back", size_hint_x=0.3)
+        b_back = Button(text="Back", size_hint_x=0.3)
         b_back.bind(on_press=lambda x: setattr(App.get_running_app().sm, "current", "users"))
         self.peer_lbl = Label(text="Chat", font_size="18sp")
         top.add_widget(b_back)
@@ -144,7 +148,7 @@ class ChatScreen(Screen):
         app = App.get_running_app()
         try:
             req = Request(f"{app.base_url}/api/messages/{self.peer['id']}", headers={"Authorization": f"Bearer {app.token}"})
-            res = json.loads(urlopen(req, timeout=10).read().decode())
+            res = json.loads(urlopen(req, timeout=12, context=SSL_CTX).read().decode())
             if res.get("ok"):
                 Clock.schedule_once(lambda dt: [self.append_msg(m) for m in res["messages"]])
         except Exception:
@@ -203,7 +207,7 @@ class FikratApp(App):
         ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?token={self.token}"
         while True:
             try:
-                self.ws = websocket.WebSocket()
+                self.ws = websocket.WebSocket(sslopt={"cert_reqs": ssl.CERT_NONE})
                 self.ws.connect(ws_url)
                 while True:
                     raw = self.ws.recv()
