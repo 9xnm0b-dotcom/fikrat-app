@@ -4,11 +4,10 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.network.urlrequest import UrlRequest
-from kivy.utils import platform
 import json
 import os
 
-DEFAULT_SERVER_URL = "https://your-server-url.trycloudflare.com"
+DEFAULT_SERVER_URL = "https://weekend-relations-decreased-ebooks.trycloudflare.com"
 UI_VERSION = "1.0"
 
 
