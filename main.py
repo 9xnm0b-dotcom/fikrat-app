@@ -8,7 +8,7 @@ import importlib.util
 import json
 import os
 
-DEFAULT_SERVER_URL = "https://weekend-relations-decreased-ebooks.trycloudflare.com"
+DEFAULT_SERVER_URL = "https://refine-opinions-assessment-embassy.trycloudflare.com"
 
 
 class AuthScreen(BoxLayout):
