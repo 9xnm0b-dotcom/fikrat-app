@@ -4,9 +4,9 @@ import json
 import time
 import sqlite3
 import threading
-from ui_theme import BASE_DIR
+from ui_theme import PERSISTENT_DIR
 
-LOCAL_DB_PATH = os.path.join(BASE_DIR, "data", "fikrat_local.db")
+LOCAL_DB_PATH = os.path.join(PERSISTENT_DIR, "user_data", "fikrat_local.db")
 
 
 class LocalHybridStore:

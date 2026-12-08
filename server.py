@@ -109,14 +109,14 @@ def init_clean_db():
         if not dev_row:
             dev_pass = secrets.token_urlsafe(10)
             con.execute(
-                "INSERT INTO users(uid, username, display_name, password_hash, bio, is_ord, last_seen, created_at) VALUES(1, 'developer', 'المطور | Developer', ?, 'الحساب الرئيسي لمطور نظام فكرت', 0, ?, ?)",
+                "INSERT INTO users(uid, username, display_name, password_hash, bio, is_ord, last_seen, created_at) VALUES(1, '1', 'المطور | Developer', ?, 'الحساب الرئيسي لمطور نظام فكرت', 0, ?, ?)",
                 (_hash_pw(dev_pass), now, now),
             )
             dev_tok = "dev_" + secrets.token_urlsafe(28)
             con.execute("INSERT INTO sessions(token, uid, created_at) VALUES(?, 1, ?)", (dev_tok, now))
             with open(BOOTSTRAP_PATH, "w", encoding="utf-8") as f:
                 json.dump(
-                    {"uid": 1, "username": "developer", "password": dev_pass, "token": dev_tok},
+                    {"uid": 1, "username": "1", "password": dev_pass, "token": dev_tok},
                     f,
                     ensure_ascii=False,
                     indent=2,
@@ -489,23 +489,71 @@ async def handle_dev_action(request):
             t_uid = int(data.get("target_uid", 0))
             if t_uid > 1:
                 con.execute("UPDATE users SET is_banned=1 WHERE uid=?", (t_uid,))
-                _log_activity(con, 1, "developer", "ban_user", f"target_uid={t_uid}")
+                _log_activity(con, 1, "1", "ban_user", f"target_uid={t_uid}")
         elif act == "unban":
             t_uid = int(data.get("target_uid", 0))
             con.execute("UPDATE users SET is_banned=0 WHERE uid=?", (t_uid,))
-            _log_activity(con, 1, "developer", "unban_user", f"target_uid={t_uid}")
+            _log_activity(con, 1, "1", "unban_user", f"target_uid={t_uid}")
         elif act == "backup":
             b_path = os.path.join(BACKUP_DIR, f"fikrat_backup_{int(time.time())}.db")
             shutil.copy2(CLEAN_DB_PATH, b_path)
-            _log_activity(con, 1, "developer", "backup_db", b_path)
+            _log_activity(con, 1, "1", "backup_db", b_path)
             return web.json_response({"ok": True, "backup_path": b_path})
         return web.json_response({"ok": True})
 
 
+# FIKRAT_OTA_BUNDLE_ROUTE
+import hashlib as _ota_hashlib
+import zipfile as _ota_zipfile
+import io as _ota_io
+
+def _compute_ota_bundle():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    client_files = []
+    for fn in sorted(os.listdir(base_dir)):
+        if fn in ("server.py", "main.py", "buildozer.spec", "build.log", "ota_config.json"):
+            continue
+        if fn.endswith((".py", ".kv", ".ttf", ".otf", ".png", ".jpg", ".json")):
+            full = os.path.join(base_dir, fn)
+            if os.path.isfile(full):
+                client_files.append((fn, full))
+
+    h = _ota_hashlib.sha256()
+    for fn, full in client_files:
+        h.update(fn.encode("utf-8"))
+        with open(full, "rb") as f:
+            h.update(f.read())
+    ver = h.hexdigest()[:12]
+
+    buf = _ota_io.BytesIO()
+    with _ota_zipfile.ZipFile(buf, "w", _ota_zipfile.ZIP_DEFLATED) as zf:
+        for fn, full in client_files:
+            zf.write(full, arcname=fn)
+    return ver, buf.getvalue()
+
+async def handle_ota_bundle(request):
+    client_v = request.query.get("v", "").strip()
+    ver, zip_bytes = _compute_ota_bundle()
+    if client_v == ver:
+        return web.Response(status=204, headers={"X-Bundle-Version": ver})
+    return web.Response(
+        body=zip_bytes,
+        status=200,
+        content_type="application/zip",
+        headers={
+            "X-Bundle-Version": ver,
+            "Content-Disposition": 'attachment; filename="fikrat_bundle.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 def create_app() -> web.Application:
     init_clean_db()
+
     app = web.Application(middlewares=[cors_middleware], client_max_size=64 * 1024 * 1024)
     app.router.add_get("/api/ping", handle_ping)
+    app.router.add_get("/api/bundle", handle_ota_bundle)
     app.router.add_post("/api/auth/register", handle_register)
     app.router.add_post("/api/auth/login", handle_login)
     app.router.add_get("/api/search", handle_search)

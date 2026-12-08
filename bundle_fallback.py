@@ -1,23 +1,52 @@
 # AUTO_SERVER_URL_RESOLVER
-import os as _os, json as _json
-def _get_fikrat_server_url():
+import os as _os, json as _json, time as _time, ssl as _ssl
+
+def _ssl_ctx():
     try:
-        _cfg_p = globals().get("FIKRAT_OTA_CFG", "")
+        import certifi as _certifi
+        return _ssl.create_default_context(cafile=_certifi.where())
+    except Exception:
+        return _ssl.create_default_context()
+
+_GH_URL_MIRROR = "https://raw.githubusercontent.com/9xnm0b-dotcom/fikrat-app/main/server_url.txt"
+
+def _fetch_latest_tunnel_url(force_remote=False):
+    _cfg_p = globals().get("FIKRAT_OTA_CFG", "")
+    if not force_remote:
+        try:
+            if _cfg_p and _os.path.exists(_cfg_p):
+                _u = _json.load(open(_cfg_p, encoding="utf-8")).get("server_url", "").strip()
+                if _u.startswith("http"):
+                    return _u.rstrip("/")
+        except Exception:
+            pass
+    try:
+        import urllib.request as _ur
+        _req = _ur.Request(f"{_GH_URL_MIRROR}?t={int(_time.time())}", headers={"Cache-Control": "no-cache"})
+        with _ur.urlopen(_req, timeout=6, context=_ssl_ctx()) as _res:
+            _txt = _res.read().decode("utf-8").strip()
+            if _txt.startswith("http"):
+                _clean = _txt.rstrip("/")
+                if _cfg_p:
+                    try:
+                        _c = _json.load(open(_cfg_p, encoding="utf-8")) if _os.path.exists(_cfg_p) else {}
+                        _c["server_url"] = _clean
+                        _json.dump(_c, open(_cfg_p, "w", encoding="utf-8"))
+                    except Exception:
+                        pass
+                return _clean
+    except Exception:
+        pass
+    try:
         if _cfg_p and _os.path.exists(_cfg_p):
             _u = _json.load(open(_cfg_p, encoding="utf-8")).get("server_url", "").strip()
-            if _u:
+            if _u.startswith("http"):
                 return _u.rstrip("/")
     except Exception:
         pass
-    try:
-        import requests as _req
-        _res = _req.get("https://raw.githubusercontent.com/9xnm0b-dotcom/fikrat-app/main/server_url.txt", timeout=5)
-        if _res.status_code == 200 and _res.text.strip().startswith("http"):
-            return _res.text.strip().rstrip("/")
-    except Exception:
-        pass
     return "http://127.0.0.1:8080"
-DEFAULT_SERVER_URL = _get_fikrat_server_url()
+
+DEFAULT_SERVER_URL = _fetch_latest_tunnel_url(force_remote=False)
 
 # ~/fikrat_v2/main.py
 import os
@@ -25,6 +54,14 @@ import json
 import uuid
 import time
 import threading
+import ssl as _ssl
+def _ssl_ctx():
+    try:
+        import certifi as _certifi
+        return _ssl.create_default_context(cafile=_certifi.where())
+    except Exception:
+        return _ssl.create_default_context()
+
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -41,9 +78,7 @@ from local_store import LocalHybridStore
 from ui_chat import ChatScreen
 from ui_screens import AuthScreen, HomeScreen, SideMenuOverlay, ProfileScreen, DeveloperScreen
 
-DEFAULT_SERVER_URL = "https://closer-vegetarian-boxing-aye.trycloudflare.com"
-
-
+# (Hardcoded tunnel URL removed - using dynamic resolver)
 class FikratController:
     def __init__(self, root_layer: FloatLayout):
         self.root = root_layer
@@ -411,7 +446,7 @@ class FikratController:
         data_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
         req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with urllib.request.urlopen(req, timeout=8, context=_ssl_ctx()) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as he:
             try:
@@ -419,6 +454,17 @@ class FikratController:
             except Exception:
                 return {"ok": False, "error": f"HTTP {he.code}"}
         except Exception as e:
+            try:
+                fresh = _fetch_latest_tunnel_url(force_remote=True)
+                if fresh and fresh != getattr(self, "server_url", ""):
+                    self.server_url = fresh
+                    globals()["DEFAULT_SERVER_URL"] = fresh
+                    retry_url = f"{fresh}{path}"
+                    retry_req = urllib.request.Request(retry_url, data=req.data, headers=dict(req.header_items()), method=method)
+                    with urllib.request.urlopen(retry_req, timeout=8, context=_ssl_ctx()) as resp2:
+                        return json.loads(resp2.read().decode("utf-8"))
+            except Exception:
+                pass
             return {"ok": False, "error": str(e)}
 
     def _api_async(self, method: str, path: str, body: dict = None, on_done=None):
@@ -433,6 +479,8 @@ class FikratController:
 class FikratApp(App):
     def build(self):
         self.title = "فكرت"
+        from kivy.core.window import Window
+        Window.softinput_mode = "below_target"
         ensure_bundled_fonts()
         export_logo_png()
         root = FloatLayout()

@@ -25,3 +25,9 @@ echo "SERVER_PING: $(curl -s http://127.0.0.1:8080/api/ping)"
 echo "TUNNEL_4G_URL: $TUNNEL_URL"
 echo "DEV_BOOTSTRAP: $(cat ~/fikrat_v2/data/dev_bootstrap.json 2>/dev/null)"
 echo "========================================"
+
+# تحديث رابط النفق التلقائي للتطبيق
+if [ -f ~/fikrat_v2/data/tunnel_url.txt ]; then
+    cp ~/fikrat_v2/data/tunnel_url.txt ~/fikrat_v2/server_url.txt
+    cd ~/fikrat_v2 && git add server_url.txt && git commit -m "Update active tunnel URL" >/dev/null 2>&1 && git push origin main >/dev/null 2>&1 &
+fi

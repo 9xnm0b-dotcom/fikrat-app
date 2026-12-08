@@ -5,9 +5,9 @@ import uuid
 import wave
 import struct
 import math
-from ui_theme import BASE_DIR
+from ui_theme import PERSISTENT_DIR
 
-OUT_MEDIA_DIR = os.path.join(BASE_DIR, "assets", "media")
+OUT_MEDIA_DIR = os.path.join(PERSISTENT_DIR, "user_media")
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".3gp", ".webm"}

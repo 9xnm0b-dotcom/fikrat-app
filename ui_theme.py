@@ -3,7 +3,18 @@ import os
 import shutil
 import struct
 
-BASE_DIR = os.path.expanduser("~/fikrat_v2")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+def _resolve_persistent_dir():
+    try:
+        from kivy.utils import platform
+        if platform == "android":
+            from android.storage import app_storage_path
+            return app_storage_path()
+    except Exception:
+        pass
+    return BASE_DIR
+
+PERSISTENT_DIR = _resolve_persistent_dir()
 FONTS_DIR = os.path.join(BASE_DIR, "assets", "fonts")
 AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
 EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
