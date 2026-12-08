@@ -27,7 +27,7 @@ for _fname in ("fikrat_ar.ttf", "fikrat_en.ttf"):
         ):
             _src = os.path.join(_cand_dir, _fname)
             if os.path.exists(_src) and os.path.getsize(_src) > 1000:
-                shutil.copy2(_src, _dst)
+                shutil.copyfile(_src, _dst)
                 break
 AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
 EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
@@ -100,13 +100,13 @@ def ensure_bundled_fonts() -> dict:
     if not (os.path.isfile(AR_FONT_PATH) and _ttf_supports_codepoints(AR_FONT_PATH, ar_probe)):
         for cand in ar_candidates:
             if os.path.isfile(cand) and _ttf_supports_codepoints(cand, ar_probe):
-                shutil.copy2(cand, AR_FONT_PATH)
+                shutil.copyfile(cand, AR_FONT_PATH)
                 break
 
     if not (os.path.isfile(EN_FONT_PATH) and _ttf_supports_codepoints(EN_FONT_PATH, en_probe)):
         for cand in en_candidates:
             if os.path.isfile(cand) and _ttf_supports_codepoints(cand, en_probe):
-                shutil.copy2(cand, EN_FONT_PATH)
+                shutil.copyfile(cand, EN_FONT_PATH)
                 break
 
     ar_ok = os.path.isfile(AR_FONT_PATH)
