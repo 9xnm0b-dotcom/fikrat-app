@@ -1,3 +1,24 @@
+# AUTO_SERVER_URL_RESOLVER
+import os as _os, json as _json
+def _get_fikrat_server_url():
+    try:
+        _cfg_p = globals().get("FIKRAT_OTA_CFG", "")
+        if _cfg_p and _os.path.exists(_cfg_p):
+            _u = _json.load(open(_cfg_p, encoding="utf-8")).get("server_url", "").strip()
+            if _u:
+                return _u.rstrip("/")
+    except Exception:
+        pass
+    try:
+        import requests as _req
+        _res = _req.get("https://raw.githubusercontent.com/9xnm0b-dotcom/fikrat-app/main/server_url.txt", timeout=5)
+        if _res.status_code == 200 and _res.text.strip().startswith("http"):
+            return _res.text.strip().rstrip("/")
+    except Exception:
+        pass
+    return "http://127.0.0.1:8080"
+DEFAULT_SERVER_URL = _get_fikrat_server_url()
+
 # ~/fikrat_v2/main.py
 import os
 import json

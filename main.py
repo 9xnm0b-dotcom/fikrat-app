@@ -83,6 +83,21 @@ try:
     cfg_file = os.path.join(base, "ota_config.json")
     os.makedirs(live_dir, exist_ok=True)
 
+    # DISCOVERY_INJECTED
+
+    # اكتشاف رابط النفق التلقائي من المستودع
+    try:
+        import requests
+        _r_url = requests.get("https://raw.githubusercontent.com/9xnm0b-dotcom/fikrat-app/main/server_url.txt", timeout=5)
+        if _r_url.status_code == 200 and _r_url.text.strip().startswith("http"):
+            _auto_srv = _r_url.text.strip().rstrip("/")
+            _c = json.load(open(cfg_file, encoding="utf-8")) if os.path.exists(cfg_file) else {}
+            if _c.get("server_url") != _auto_srv:
+                _c["server_url"] = _auto_srv
+                json.dump(_c, open(cfg_file, "w", encoding="utf-8"))
+    except Exception:
+        pass
+
     # سحب التحديث الحي إن وجد رابط محفوظ
     try:
         if os.path.exists(cfg_file):
