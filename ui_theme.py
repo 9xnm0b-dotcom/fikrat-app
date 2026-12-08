@@ -1,0 +1,140 @@
+# ~/fikrat_v2/ui_theme.py
+import os
+import shutil
+import struct
+
+BASE_DIR = os.path.expanduser("~/fikrat_v2")
+FONTS_DIR = os.path.join(BASE_DIR, "assets", "fonts")
+AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
+EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
+
+AR_FONT = "FikratAR"
+EN_FONT = "FikratEN"
+
+
+def _ttf_supports_codepoints(ttf_path: str, required_cps: list) -> bool:
+    try:
+        with open(ttf_path, "rb") as f:
+            data = f.read()
+        if len(data) < 12:
+            return False
+        num_tables = struct.unpack(">H", data[4:6])[0]
+        cmap_offset = 0
+        for i in range(num_tables):
+            off = 12 + i * 16
+            if off + 16 > len(data):
+                break
+            if data[off:off + 4] == b"cmap":
+                cmap_offset = struct.unpack(">I", data[off + 8:off + 12])[0]
+                break
+        if not cmap_offset or cmap_offset + 4 > len(data):
+            return False
+        sub_count = struct.unpack(">H", data[cmap_offset + 2:cmap_offset + 4])[0]
+        supported = set()
+        for i in range(sub_count):
+            rec_off = cmap_offset + 4 + i * 8
+            if rec_off + 8 > len(data):
+                break
+            sub_off = cmap_offset + struct.unpack(">I", data[rec_off + 4:rec_off + 8])[0]
+            if sub_off + 6 > len(data):
+                continue
+            fmt = struct.unpack(">H", data[sub_off:sub_off + 2])[0]
+            if fmt == 4:
+                seg_count = struct.unpack(">H", data[sub_off + 6:sub_off + 8])[0] // 2
+                end_base = sub_off + 14
+                start_base = end_base + seg_count * 2 + 2
+                if start_base + seg_count * 2 > len(data):
+                    continue
+                for s in range(seg_count):
+                    ec = struct.unpack(">H", data[end_base + s * 2:end_base + s * 2 + 2])[0]
+                    sc = struct.unpack(">H", data[start_base + s * 2:start_base + s * 2 + 2])[0]
+                    for cp in required_cps:
+                        if sc <= cp <= ec:
+                            supported.add(cp)
+        return all(cp in supported for cp in required_cps)
+    except Exception:
+        return False
+
+
+def ensure_bundled_fonts() -> dict:
+    os.makedirs(FONTS_DIR, exist_ok=True)
+    ar_probe = [0x0627, 0x0628, 0x0641, 0x0643, 0x0631, 0x062A]
+    en_probe = [0x0041, 0x0046, 0x0061, 0x007A, 0x0030, 0x0039]
+
+    ar_candidates = [
+        "/system/fonts/NotoNaskhArabic-Regular.ttf",
+        "/system/fonts/NotoSansArabic-Regular.ttf",
+        "/system/fonts/DroidSansArabic.ttf",
+        "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ]
+    en_candidates = [
+        "/system/fonts/Roboto-Regular.ttf",
+        "/system/fonts/NotoSans-Regular.ttf",
+        "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ]
+
+    if not (os.path.isfile(AR_FONT_PATH) and _ttf_supports_codepoints(AR_FONT_PATH, ar_probe)):
+        for cand in ar_candidates:
+            if os.path.isfile(cand) and _ttf_supports_codepoints(cand, ar_probe):
+                shutil.copy2(cand, AR_FONT_PATH)
+                break
+
+    if not (os.path.isfile(EN_FONT_PATH) and _ttf_supports_codepoints(EN_FONT_PATH, en_probe)):
+        for cand in en_candidates:
+            if os.path.isfile(cand) and _ttf_supports_codepoints(cand, en_probe):
+                shutil.copy2(cand, EN_FONT_PATH)
+                break
+
+    ar_ok = os.path.isfile(AR_FONT_PATH)
+    en_ok = os.path.isfile(EN_FONT_PATH)
+
+    try:
+        from kivy.core.text import LabelBase
+        if ar_ok:
+            LabelBase.register(name=AR_FONT, fn_regular=AR_FONT_PATH, fn_bold=AR_FONT_PATH, fn_italic=AR_FONT_PATH, fn_bolditalic=AR_FONT_PATH)
+        if en_ok:
+            LabelBase.register(name=EN_FONT, fn_regular=EN_FONT_PATH, fn_bold=EN_FONT_PATH, fn_italic=EN_FONT_PATH, fn_bolditalic=EN_FONT_PATH)
+    except Exception:
+        pass
+
+    return {"ar_font_verified": ar_ok, "en_font_verified": en_ok}
+
+
+PALETTES = {
+    "dark": {
+        "bg": (0.06, 0.08, 0.11, 1),
+        "top": (0.09, 0.13, 0.18, 1),
+        "card": (0.10, 0.14, 0.19, 1),
+        "pill": (0.14, 0.19, 0.26, 1),
+        "chat_bg": (0.05, 0.07, 0.10, 1),
+        "bubble_me": (0.13, 0.44, 0.72, 1),
+        "bubble_peer": (0.12, 0.16, 0.22, 1),
+        "acc": (0.18, 0.62, 0.96, 1),
+        "acc_soft": (0.14, 0.48, 0.78, 0.25),
+        "voice": (0.14, 0.68, 0.52, 1),
+        "danger": (0.86, 0.24, 0.28, 1),
+        "txt": (0.96, 0.98, 1.00, 1),
+        "mut": (0.58, 0.67, 0.78, 1),
+        "border": (0.18, 0.24, 0.32, 1),
+    },
+    "light": {
+        "bg": (0.94, 0.96, 0.98, 1),
+        "top": (0.14, 0.50, 0.82, 1),
+        "card": (1.00, 1.00, 1.00, 1),
+        "pill": (0.90, 0.93, 0.97, 1),
+        "chat_bg": (0.91, 0.94, 0.97, 1),
+        "bubble_me": (0.82, 0.94, 0.86, 1),
+        "bubble_peer": (1.00, 1.00, 1.00, 1),
+        "acc": (0.13, 0.52, 0.86, 1),
+        "acc_soft": (0.13, 0.52, 0.86, 0.14),
+        "voice": (0.12, 0.64, 0.48, 1),
+        "danger": (0.84, 0.20, 0.24, 1),
+        "txt": (0.09, 0.12, 0.16, 1),
+        "mut": (0.42, 0.49, 0.58, 1),
+        "border": (0.82, 0.86, 0.91, 1),
+    },
+}
+
+
+def get_palette(dark: bool = True) -> dict:
+    return PALETTES["dark" if dark else "light"]
