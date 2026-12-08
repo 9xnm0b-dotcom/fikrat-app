@@ -17,74 +17,204 @@ from ui_widgets import (
 )
 
 
+class _ArchFieldBox(BoxLayout):
+    """وحدة إدخال معمارية مؤطرة بحواف هندسية دائرية وعنوان تعريفي علوي"""
+    def __init__(self, label_raw: str, hint_raw: str, pal: dict, password: bool = False, **kw):
+        super().__init__(orientation="vertical", spacing=dp(5), size_hint_y=None, height=dp(76), **kw)
+        self.pal = pal
+        self._focused = False
+
+        header = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(20), padding=[dp(4), 0])
+        self.lbl = FikratLabel(raw_text=label_raw, fg=pal["mut"], fs=12, bold=True, align="right", size_hint_y=None, height=dp(20))
+        header.add_widget(self.lbl)
+        self.add_widget(header)
+
+        self.frame = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(50), padding=[dp(10), dp(4)], spacing=dp(6))
+        with self.frame.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle, Line
+            self._bg_col = Color(*pal["pill"])
+            self._bg_rect = RoundedRectangle(pos=self.frame.pos, size=self.frame.size, radius=[dp(13)])
+            self._bd_col = Color(pal["acc"][0], pal["acc"][1], pal["acc"][2], 0.28)
+            self._bd_line = Line(rounded_rectangle=(self.frame.x, self.frame.y, self.frame.width, self.frame.height, dp(13)), width=1.15)
+        self.frame.bind(pos=self._sync_canvas, size=self._sync_canvas)
+
+        self.inp = FikratInput(
+            hint_raw=hint_raw,
+            password=password,
+            bg=(0, 0, 0, 0),
+            fg=pal["txt"],
+            mut=pal["mut"],
+            size_hint_y=None,
+            height=dp(42),
+        )
+        self.inp.bind(focus=self._on_focus)
+        self.frame.add_widget(self.inp)
+
+        if password:
+            self._eye_btn = PillButton(
+                text_raw="إظهار",
+                bg=(pal["acc"][0], pal["acc"][1], pal["acc"][2], 0.14),
+                fg=pal["acc"],
+                fs=11,
+                radius=10,
+                size_hint=(None, None),
+                size=(dp(56), dp(34)),
+                pos_hint={"center_y": 0.5},
+            )
+            self._eye_btn.bind(on_release=self._toggle_eye)
+            self.frame.add_widget(self._eye_btn)
+
+        self.add_widget(self.frame)
+
+    def _sync_canvas(self, *_):
+        self._bg_rect.pos = self.frame.pos
+        self._bg_rect.size = self.frame.size
+        self._bd_line.rounded_rectangle = (self.frame.x, self.frame.y, self.frame.width, self.frame.height, dp(13))
+
+    def _on_focus(self, _inst, val):
+        self._focused = bool(val)
+        acc = self.pal["acc"]
+        if self._focused:
+            self._bd_col.rgba = (acc[0], acc[1], acc[2], 0.95)
+            self._bd_line.width = 1.6
+            self.lbl.color = acc
+        else:
+            self._bd_col.rgba = (acc[0], acc[1], acc[2], 0.28)
+            self._bd_line.width = 1.15
+            self.lbl.color = self.pal["mut"]
+
+    def _toggle_eye(self, *_):
+        self.inp.password = not self.inp.password
+        self._eye_btn.lbl.set_raw("إخفاء" if not self.inp.password else "إظهار", align="center")
+
+    @property
+    def text(self):
+        return self.inp.text
+
+    @text.setter
+    def text(self, val):
+        self.inp.text = val
+
+
 class AuthScreen(BoxLayout):
-    """شاشة تسجيل الدخول وإنشاء حساب جديد أو إضافة حساب إضافي"""
+    """واجهة الدخول والتسجيل المعمارية المستقلة"""
     def __init__(self, app_ctrl, **kw):
-        super().__init__(orientation="vertical", padding=[dp(24), dp(36)], spacing=dp(14), **kw)
+        super().__init__(orientation="vertical", padding=[dp(18), dp(22)], spacing=dp(10), **kw)
         self.ctrl = app_ctrl
         self.pal = app_ctrl.pal
-        self._mode = "login"  # login | register
+        self._mode = "login"
         paint_bg(self, self.pal["bg"])
 
-        top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42))
-        self.back_btn = IconButton(kind="back", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=40)
+        top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38))
+        self.back_btn = IconButton(kind="back", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=38)
         self.back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
         top_row.add_widget(self.back_btn)
         top_row.add_widget(BoxLayout())
         self.add_widget(top_row)
 
-        self.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(88), dp(88)), pos_hint={"center_x": 0.5}))
-        self.title_lbl = FikratLabel(raw_text="فكرت | تسجيل الدخول", fg=self.pal["txt"], fs=20, bold=True, align="center", size_hint_y=None, height=dp(36))
-        self.add_widget(self.title_lbl)
+        # بطاقة معمارية مركزية تضم الهوية والتبويبات ومستطيلات المعطيات
+        from kivy.uix.scrollview import ScrollView
+        sv = ScrollView(do_scroll_x=False)
+        card_wrap = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(4), dp(4)], spacing=dp(12))
+        card_wrap.bind(minimum_height=card_wrap.setter("height"))
 
-        self.dname_in = FikratInput(hint_raw="الاسم الظاهر (للحساب الجديد)", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=0, opacity=0)
-        self.uname_in = FikratInput(hint_raw="اسم المستخدم (@username)", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(48))
-        self.pass_in = FikratInput(hint_raw="كلمة المرور", password=True, bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(48))
-        self.server_in = FikratInput(hint_raw="رابط الخادم أو النفق (4G / محلي)", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(44))
-        self.server_in.text = self.ctrl.server_url
+        self.card = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(18), dp(20)], spacing=dp(12))
+        self.card.bind(minimum_height=self.card.setter("height"))
+        with self.card.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle, Line
+            Color(*self.pal["card"])
+            self._card_rect = RoundedRectangle(pos=self.card.pos, size=self.card.size, radius=[dp(22)])
+            acc = self.pal["acc"]
+            Color(acc[0], acc[1], acc[2], 0.22)
+            self._card_line = Line(rounded_rectangle=(self.card.x, self.card.y, self.card.width, self.card.height, dp(22)), width=1.1)
+        self.card.bind(pos=self._sync_card, size=self._sync_card)
 
-        self.add_widget(self.dname_in)
-        self.add_widget(self.uname_in)
-        self.add_widget(self.pass_in)
-        self.add_widget(self.server_in)
+        self.card.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(74), dp(74)), pos_hint={"center_x": 0.5}))
+        self.title_lbl = FikratLabel(raw_text="فكرت", fg=self.pal["txt"], fs=22, bold=True, align="center", size_hint_y=None, height=dp(32))
+        self.sub_lbl = FikratLabel(raw_text="منصة المراسلة السريعة والآمنة", fg=self.pal["mut"], fs=12, align="center", size_hint_y=None, height=dp(22))
+        self.card.add_widget(self.title_lbl)
+        self.card.add_widget(self.sub_lbl)
 
-        self.submit_btn = PillButton(text_raw="دخول", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=15, radius=18, size_hint_y=None, height=dp(48))
+        # شريط تبويب معماري للتبديل بين الدخول والتسجيل
+        tabs = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(8), padding=[dp(4), dp(4)])
+        with tabs.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle
+            Color(*self.pal["pill"])
+            self._tab_bg = RoundedRectangle(pos=tabs.pos, size=tabs.size, radius=[dp(14)])
+        tabs.bind(pos=lambda i, v: setattr(self._tab_bg, "pos", v), size=lambda i, v: setattr(self._tab_bg, "size", v))
+
+        self.tab_login = PillButton(text_raw="تسجيل الدخول", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=13, radius=11, size_hint_y=None, height=dp(36))
+        self.tab_reg = PillButton(text_raw="إنشاء حساب", bg=(0, 0, 0, 0), fg=self.pal["mut"], fs=13, radius=11, size_hint_y=None, height=dp(36))
+        self.tab_login.bind(on_release=lambda *_: self._set_mode("login"))
+        self.tab_reg.bind(on_release=lambda *_: self._set_mode("register"))
+        tabs.add_widget(self.tab_login)
+        tabs.add_widget(self.tab_reg)
+        self.card.add_widget(tabs)
+
+        # مستطيلات المعطيات المعمارية
+        self.dname_box = _ArchFieldBox("الاسم الكامل", "مثال: حيدر فكرت", self.pal, password=False)
+        self.dname_box.height = 0
+        self.dname_box.opacity = 0
+        self.dname_box.disabled = True
+
+        self.uname_box = _ArchFieldBox("اسم المستخدم (@username)", "أدخل اليوزر هنا...", self.pal, password=False)
+        self.pass_box = _ArchFieldBox("كلمة المرور", "••••••••", self.pal, password=True)
+
+        self.pass2_box = _ArchFieldBox("تأكيد كلمة المرور", "أعد كتابة كلمة المرور", self.pal, password=True)
+        self.pass2_box.height = 0
+        self.pass2_box.opacity = 0
+        self.pass2_box.disabled = True
+
+        self.card.add_widget(self.dname_box)
+        self.card.add_widget(self.uname_box)
+        self.card.add_widget(self.pass_box)
+        self.card.add_widget(self.pass2_box)
+
+        self.submit_btn = PillButton(text_raw="دخول إلى فكرت", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=15, radius=15, size_hint_y=None, height=dp(50))
         self.submit_btn.bind(on_release=lambda *_: self._submit())
-        self.add_widget(self.submit_btn)
+        self.card.add_widget(self.submit_btn)
 
-        self.toggle_btn = PillButton(text_raw="إنشاء حساب جديد", bg=self.pal["pill"], fg=self.pal["acc"], fs=13, radius=16, size_hint_y=None, height=dp(40))
-        self.toggle_btn.bind(on_release=lambda *_: self._toggle_mode())
-        self.add_widget(self.toggle_btn)
-        self.add_widget(BoxLayout())
+        card_wrap.add_widget(self.card)
+        sv.add_widget(card_wrap)
+        self.add_widget(sv)
+
+    def _sync_card(self, *_):
+        self._card_rect.pos = self.card.pos
+        self._card_rect.size = self.card.size
+        self._card_line.rounded_rectangle = (self.card.x, self.card.y, self.card.width, self.card.height, dp(22))
 
     def prepare(self, allow_back: bool = False):
         self.back_btn.opacity = 1.0 if allow_back else 0.0
         self.back_btn.disabled = not allow_back
-        self.server_in.text = self.ctrl.server_url
 
-    def _toggle_mode(self):
-        self._mode = "register" if self._mode == "login" else "login"
-        if self._mode == "register":
-            self.title_lbl.set_raw("فكرت | إنشاء حساب جديد", align="center")
-            self.dname_in.height = dp(48)
-            self.dname_in.opacity = 1.0
-            self.submit_btn.lbl.set_raw("إنشاء الحساب", align="center")
-            self.toggle_btn.lbl.set_raw("لدي حساب بالفعل", align="center")
-        else:
-            self.title_lbl.set_raw("فكرت | تسجيل الدخول", align="center")
-            self.dname_in.height = 0
-            self.dname_in.opacity = 0.0
-            self.submit_btn.lbl.set_raw("دخول", align="center")
-            self.toggle_btn.lbl.set_raw("إنشاء حساب جديد", align="center")
+    def _set_mode(self, mode: str):
+        self._mode = mode
+        is_reg = (mode == "register")
+        self.tab_login.bg_col.rgba = self.pal["acc"] if not is_reg else (0, 0, 0, 0)
+        self.tab_login.lbl.color = (1, 1, 1, 1) if not is_reg else self.pal["mut"]
+        self.tab_reg.bg_col.rgba = self.pal["acc"] if is_reg else (0, 0, 0, 0)
+        self.tab_reg.lbl.color = (1, 1, 1, 1) if is_reg else self.pal["mut"]
+
+        for box in (self.dname_box, self.pass2_box):
+            box.height = dp(76) if is_reg else 0
+            box.opacity = 1.0 if is_reg else 0.0
+            box.disabled = not is_reg
+
+        self.sub_lbl.set_raw("أنشئ حسابك الشخصي في ثوانٍ" if is_reg else "منصة المراسلة السريعة والآمنة", align="center")
+        self.submit_btn.lbl.set_raw("إنشاء الحساب والمتابعة" if is_reg else "دخول إلى فكرت", align="center")
 
     def _submit(self):
-        srv = str(self.server_in.text or "").strip()
-        if srv:
-            self.ctrl.set_server_url(srv)
-        u = str(self.uname_in.text or "").strip()
-        p = str(self.pass_in.text or "").strip()
-        d = str(self.dname_in.text or "").strip()
+        u = str(self.uname_box.text or "").strip()
+        p = str(self.pass_box.text or "").strip()
+        if not u or not p:
+            self.ctrl.toast("يرجى إدخال اسم المستخدم وكلمة المرور", error=True)
+            return
         if self._mode == "register":
+            d = str(self.dname_box.text or "").strip()
+            p2 = str(self.pass2_box.text or "").strip()
+            if p != p2:
+                self.ctrl.toast("كلمتا المرور غير متطابقتين", error=True)
+                return
             self.ctrl.auth_register(u, d or u, p)
         else:
             self.ctrl.auth_login(u, p)

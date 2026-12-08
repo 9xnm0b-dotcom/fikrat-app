@@ -486,8 +486,7 @@ class FikratApp(App):
         root = FloatLayout()
         paint_bg(root, (0.06, 0.08, 0.11, 1))
         ctrl = FikratController(root)
-        splash = FikratSplash(word="فكرت", on_done=ctrl.start_after_splash)
-        root.add_widget(splash)
+        ctrl.start_after_splash()
         return root
 
 

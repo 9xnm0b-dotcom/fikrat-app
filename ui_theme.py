@@ -15,7 +15,9 @@ def _resolve_persistent_dir():
     return BASE_DIR
 
 PERSISTENT_DIR = _resolve_persistent_dir()
-FONTS_DIR = os.path.join(BASE_DIR, "assets", "fonts")
+_local_fonts = os.path.join(BASE_DIR, "assets", "fonts")
+_apk_fonts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "fonts")
+FONTS_DIR = _local_fonts if os.path.exists(os.path.join(_local_fonts, "fikrat_ar.ttf")) else _apk_fonts
 AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
 EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
 
