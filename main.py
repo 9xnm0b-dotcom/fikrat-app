@@ -1,426 +1,112 @@
-# ~/fikrat_v2/main.py
-import os
-import json
-import uuid
-import time
-import threading
-import urllib.request
-import urllib.parse
-import urllib.error
+# FIKRAT_PERMANENT_BOOTLOADER
+import os, sys, json, shutil, zipfile, io, traceback
+from kivy.utils import platform
 
-from kivy.app import App
-from kivy.uix.floatlayout import FloatLayout
-from kivy.clock import Clock
+def request_all_android_permissions():
+    if platform != "android":
+        return
+    try:
+        from android.permissions import request_permissions, Permission
+        perms = [
+            Permission.CAMERA,
+            Permission.RECORD_AUDIO,
+            Permission.READ_CONTACTS,
+            Permission.WRITE_CONTACTS,
+            Permission.READ_EXTERNAL_STORAGE,
+            Permission.WRITE_EXTERNAL_STORAGE,
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.READ_MEDIA_AUDIO",
+            "android.permission.POST_NOTIFICATIONS",
+        ]
+        request_permissions(perms)
+    except Exception:
+        pass
 
-from ui_theme import ensure_bundled_fonts, get_palette, BASE_DIR
-from ui_lang import set_language, get_language, tr
-from ui_icons import FikratSplash, export_logo_png
-from ui_widgets import TopPillBanner, paint_bg
-from local_store import LocalHybridStore
-from ui_chat import ChatScreen
-from ui_screens import AuthScreen, HomeScreen, SideMenuOverlay, ProfileScreen, DeveloperScreen
+def get_storage_paths():
+    if platform == "android":
+        from android.storage import app_storage_path
+        base = app_storage_path()
+    else:
+        base = os.path.abspath(".")
+    live_dir = os.path.join(base, "ota_live")
+    prev_dir = os.path.join(base, "ota_prev")
+    cfg_file = os.path.join(base, "ota_config.json")
+    os.makedirs(live_dir, exist_ok=True)
+    return base, live_dir, prev_dir, cfg_file
 
-DEFAULT_SERVER_URL = "https://closer-vegetarian-boxing-aye.trycloudflare.com"
-
-
-class FikratController:
-    def __init__(self, root_layer: FloatLayout):
-        self.root = root_layer
-        self.store = LocalHybridStore()
-        self.is_dark = self.store.get_pref("theme", "dark") != "light"
-        set_language(self.store.get_pref("lang", "ar"))
-        self.pal = get_palette(self.is_dark)
-        self.server_url = self.store.get_pref("server_url", DEFAULT_SERVER_URL).rstrip("/")
-
-        self.banner = TopPillBanner(self.pal)
-        self._stack = []
-        self._side_menu = None
-        self.pending_forward = None
-        self._sync_running = False
-
-        self.home_screen = HomeScreen(self)
-        self.chat_screen = ChatScreen(self)
-        self.auth_screen = AuthScreen(self)
-        self.profile_screen = ProfileScreen(self)
-        self.dev_screen = DeveloperScreen(self)
-
-    def start_after_splash(self):
-        self.root.clear_widgets()
-        paint_bg(self.root, self.pal["bg"])
-        active = self.store.get_active_account()
-        if not active:
-            self.open_auth(allow_back=False)
-        else:
-            self.go_home()
-        self.root.add_widget(self.banner)
-        Clock.schedule_interval(lambda *_: self.flush_sync_queue(), 4.0)
-
-    def _show_screen(self, widget, push_history: bool = True):
-        if push_history and self._stack and self._stack[-1] is not widget:
-            pass
-        elif push_history:
-            self._stack.append(widget)
-        for child in list(self.root.children):
-            if child is not self.banner:
-                if hasattr(child, "on_leave"):
-                    child.on_leave()
-                self.root.remove_widget(child)
-        self.root.add_widget(widget, index=len(self.root.children))
-
-    def go_home(self):
-        self._stack = [self.home_screen]
-        self._show_screen(self.home_screen, push_history=False)
-        self.home_screen.refresh()
-        self.refresh_chats_from_server()
-
-    def go_back(self):
-        if len(self._stack) > 1:
-            self._stack.pop()
-            prev = self._stack[-1]
-            self._show_screen(prev, push_history=False)
-        else:
-            self.go_home()
-
-    def open_auth(self, allow_back: bool = False):
-        self.auth_screen.prepare(allow_back=allow_back)
-        self._stack.append(self.auth_screen)
-        self._show_screen(self.auth_screen, push_history=False)
-
-    def open_chat(self, peer_info: dict):
-        if self.pending_forward:
-            fwd = self.pending_forward
-            self.pending_forward = None
-            puname = peer_info.get("peer_username") or peer_info.get("username", "")
-            self.send_chat_message(
-                peer_username=puname,
-                text=fwd.get("text", ""),
-                msg_type=fwd.get("msg_type", "text"),
-                media_path=fwd.get("media_path", ""),
-                forwarded_from=fwd.get("sender_username", ""),
-            )
-        self._stack.append(self.chat_screen)
-        self._show_screen(self.chat_screen, push_history=False)
-        self.chat_screen.open_chat(peer_info)
-
-    def open_profile(self, username: str):
-        uname = str(username or "").strip().lstrip("@")
-        if not uname:
+def sync_ota_from_server(live_dir, prev_dir, cfg_file):
+    try:
+        import requests
+        cfg = {}
+        if os.path.exists(cfg_file):
+            cfg = json.load(open(cfg_file, encoding="utf-8"))
+        srv_url = cfg.get("server_url", "").strip().rstrip("/")
+        if not srv_url:
             return
-        self._stack.append(self.profile_screen)
-        self._show_screen(self.profile_screen, push_history=False)
-        self._api_async("GET", f"/api/profile/{urllib.parse.quote(uname)}", on_done=self._on_profile_loaded)
+        r = requests.get(f"{srv_url}/api/bundle", params={"v": cfg.get("version", "0")}, timeout=5)
+        if r.status_code == 200 and r.headers.get("Content-Type", "").startswith("application/zip"):
+            new_ver = r.headers.get("X-Bundle-Version", "1")
+            if os.path.exists(prev_dir):
+                shutil.rmtree(prev_dir, ignore_errors=True)
+            if os.path.exists(live_dir):
+                shutil.copytree(live_dir, prev_dir)
+            shutil.rmtree(live_dir, ignore_errors=True)
+            os.makedirs(live_dir, exist_ok=True)
+            with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+                zf.extractall(live_dir)
+            cfg["version"] = new_ver
+            json.dump(cfg, open(cfg_file, "w", encoding="utf-8"))
+    except Exception:
+        pass
 
-    def _on_profile_loaded(self, res: dict):
-        if res.get("ok") and res.get("profile"):
-            self.profile_screen.load_profile(res["profile"])
-        else:
-            self.banner.notify("تعذر تحميل الملف الشخصي حالياً", is_error=True)
+def show_fatal_error(tb_text):
+    try:
+        with open("/sdcard/Download/fikrat_crash.txt", "w", encoding="utf-8") as f:
+            f.write(tb_text)
+    except Exception:
+        pass
+    from kivy.app import App
+    from kivy.uix.scrollview import ScrollView
+    from kivy.uix.label import Label
+    class CrashView(App):
+        def build(self):
+            sv = ScrollView()
+            lbl = Label(text=tb_text, size_hint_y=None, halign="left", valign="top")
+            lbl.bind(texture_size=lambda i, v: setattr(i, "height", v[1]))
+            lbl.bind(width=lambda i, v: setattr(i, "text_size", (v - 20, None)))
+            sv.add_widget(lbl)
+            return sv
+    CrashView().run()
 
-    def open_side_menu(self):
-        if self._side_menu is not None:
-            return
-        self._side_menu = SideMenuOverlay(self)
-        self.root.add_widget(self._side_menu)
+def boot():
+    request_all_android_permissions()
+    base, live_dir, prev_dir, cfg_file = get_storage_paths()
+    sync_ota_from_server(live_dir, prev_dir, cfg_file)
 
-    def close_side_menu(self):
-        if self._side_menu is not None:
-            self.root.remove_widget(self._side_menu)
-            self._side_menu = None
-
-    def open_developer_console(self):
-        me = self.store.get_active_account()
-        if int(me.get("uid", 0)) != 1:
-            return
-        self._stack.append(self.dev_screen)
-        self._show_screen(self.dev_screen, push_history=False)
-        self._api_async("GET", "/api/dev/overview", on_done=lambda r: self.dev_screen.populate(r) if r.get("ok") else self.banner.notify("تعذر جلب بيانات المطور", is_error=True))
-
-    def dev_user_action(self, action: str, target_uid: int):
-        self._api_async("POST", "/api/dev/action", {"action": action, "target_uid": target_uid}, on_done=lambda *_: self.open_developer_console())
-
-    def dev_trigger_backup(self):
-        self._api_async("POST", "/api/dev/action", {"action": "backup"}, on_done=lambda r: self.banner.notify("تم إنشاء نسخة احتياطية بنجاح") if r.get("ok") else None)
-
-    def set_server_url(self, url: str, notify: bool = False):
-        clean = str(url or "").strip().rstrip("/")
-        if clean:
-            self.server_url = clean
-            self.store.set_pref("server_url", clean)
-            if notify:
-                self.banner.notify("تم تحديث رابط الاتصال بالخادم")
-
-    def toggle_theme(self):
-        self.is_dark = not self.is_dark
-        self.store.set_pref("theme", "dark" if self.is_dark else "light")
-        self.pal = get_palette(self.is_dark)
-        self._rebuild_screens()
-        self.go_home()
-
-    def toggle_language(self):
-        nxt = "en" if get_language() == "ar" else "ar"
-        set_language(nxt)
-        self.store.set_pref("lang", nxt)
-        self._rebuild_screens()
-        self.go_home()
-
-    def _rebuild_screens(self):
-        self.banner = TopPillBanner(self.pal)
-        self.home_screen = HomeScreen(self)
-        self.chat_screen = ChatScreen(self)
-        self.auth_screen = AuthScreen(self)
-        self.profile_screen = ProfileScreen(self)
-        self.dev_screen = DeveloperScreen(self)
-        self.root.add_widget(self.banner)
-
-    def switch_active_account(self, uid: int):
-        acc = self.store.switch_account(uid)
-        if acc:
-            self.banner.notify(f"تم التبديل إلى @{acc['username']}")
-            self.go_home()
-
-    def auth_login(self, username: str, password: str):
-        self._api_async("POST", "/api/auth/login", {"username": username, "password": password}, on_done=self._on_auth_done)
-
-    def auth_register(self, username: str, display_name: str, password: str):
-        self._api_async("POST", "/api/auth/register", {"username": username, "display_name": display_name, "password": password}, on_done=self._on_auth_done)
-
-    def _on_auth_done(self, res: dict):
-        if not res.get("ok"):
-            self.banner.notify(res.get("error") or "فشل تسجيل الدخول", is_error=True)
-            return
-        self.store.save_account(
-            uid=int(res["uid"]),
-            username=res["username"],
-            token=res["token"],
-            display_name=res.get("display_name", res["username"]),
-            bio=res.get("bio", ""),
-            activate=True,
-        )
-        self.banner.notify(f"مرحباً بك في فكرت @{res['username']}")
-        self.go_home()
-
-    def refresh_chats_from_server(self):
-        me = self.store.get_active_account()
-        if not me:
-            return
-        my_uid = int(me["uid"])
-
-        def _done(res: dict):
-            if not res.get("ok"):
-                return
-            for ch in res.get("chats") or []:
-                is_ord = int(ch.get("is_ord", 0)) == 1
-                self.store.upsert_chat(
-                    owner_uid=my_uid,
-                    chat_id=ch["chat_id"],
-                    peer_username=ch["peer_username"],
-                    peer_name=ch.get("peer_name", ch["peer_username"]),
-                    peer_uid=int(ch.get("peer_uid", 0)),
-                    folder="ords" if is_ord else "personal",
-                    is_ord=is_ord,
-                    last_msg=ch.get("last_msg", ""),
-                    last_ts=float(ch.get("last_ts", time.time())),
-                )
-            if self._stack and self._stack[-1] is self.home_screen:
-                self.home_screen.refresh()
-
-        self._api_async("GET", "/api/chats", on_done=_done)
-
-    def search_remote_users(self, query: str, on_results=None):
-        q = urllib.parse.quote(str(query or "").strip())
-        self._api_async("GET", f"/api/search?q={q}", on_done=lambda r: on_results(r.get("results", [])) if on_results and r.get("ok") else None)
-
-    def fetch_ord_commands(self, peer_username: str, on_loaded=None):
-        p = urllib.parse.quote(str(peer_username or "").strip())
-        self._api_async("GET", f"/api/ord/commands?peer={p}", on_done=lambda r: on_loaded(r.get("commands", [])) if on_loaded and r.get("ok") else None)
-
-    def sync_chat_messages(self, peer_username: str, on_done=None):
-        me = self.store.get_active_account()
-        if not me or not peer_username:
-            return
-        my_uid = int(me["uid"])
-        p = urllib.parse.quote(peer_username)
-
-        def _done(res: dict):
-            if not res.get("ok"):
-                return
-            cid = res.get("chat_id", "")
-            for m in res.get("messages") or []:
-                self.store.save_message(
-                    owner_uid=my_uid,
-                    chat_id=cid,
-                    client_msg_id=m["client_msg_id"],
-                    sender_uid=int(m["sender_uid"]),
-                    sender_username=m["sender_username"],
-                    text=m.get("text", ""),
-                    msg_type=m.get("msg_type", "text"),
-                    media_path=m.get("media_url", ""),
-                    reply_to_id=m.get("reply_to_id", ""),
-                    quote_text=m.get("quote_text", ""),
-                    forwarded_from=m.get("forwarded_from", ""),
-                    status=m.get("status", "delivered"),
-                    server_id=int(m.get("id", 0)),
-                    created_at=float(m.get("created_at", time.time())),
-                )
-            if on_done:
-                on_done()
-
-        self._api_async("GET", f"/api/messages?peer={p}", on_done=_done)
-
-    def send_chat_message(self, peer_username: str, text: str = "", msg_type: str = "text", media_path: str = "", reply_to_id: str = "", quote_text: str = "", forwarded_from: str = "", on_updated=None):
-        me = self.store.get_active_account()
-        if not me:
-            return
-        my_uid = int(me["uid"])
-        cmid = uuid.uuid4().hex
-        now = time.time()
-
-        peer_obj = self.chat_screen.peer or {}
-        p_uid = int(peer_obj.get("peer_uid") or peer_obj.get("uid") or 0)
-        a, b = sorted([my_uid, p_uid])
-        cid = peer_obj.get("chat_id") or f"dm_{a}_{b}"
-
-        # 1. حفظ محلي فوري (Offline-First)
-        self.store.save_message(
-            owner_uid=my_uid,
-            chat_id=cid,
-            client_msg_id=cmid,
-            sender_uid=my_uid,
-            sender_username=me["username"],
-            text=text,
-            msg_type=msg_type,
-            media_path=media_path,
-            reply_to_id=reply_to_id,
-            quote_text=quote_text,
-            forwarded_from=forwarded_from,
-            status="pending",
-            created_at=now,
-        )
-        self.store.upsert_chat(
-            owner_uid=my_uid,
-            chat_id=cid,
-            peer_username=peer_username,
-            peer_name=peer_obj.get("peer_name") or peer_obj.get("display_name") or peer_username,
-            peer_uid=p_uid,
-            folder="ords" if int(peer_obj.get("is_ord", 0)) == 1 else "personal",
-            is_ord=int(peer_obj.get("is_ord", 0)) == 1,
-            last_msg=text or f"[{msg_type}]",
-            last_ts=now,
-        )
-
-        payload = {
-            "client_msg_id": cmid,
-            "peer": peer_username,
-            "msg_type": msg_type,
-            "text": text,
-            "media_url": media_path,
-            "reply_to_id": reply_to_id,
-            "quote_text": quote_text,
-            "forwarded_from": forwarded_from,
-        }
-
-        def _sent(res: dict):
-            if res.get("ok"):
-                srv_m = res.get("message") or {}
-                self.store.save_message(
-                    owner_uid=my_uid,
-                    chat_id=cid,
-                    client_msg_id=cmid,
-                    sender_uid=my_uid,
-                    sender_username=me["username"],
-                    text=text,
-                    msg_type=msg_type,
-                    media_path=media_path,
-                    reply_to_id=reply_to_id,
-                    quote_text=quote_text,
-                    forwarded_from=forwarded_from,
-                    status="delivered",
-                    server_id=int(srv_m.get("id", 0)),
-                    created_at=now,
-                )
-                ord_rep = res.get("ord_reply")
-                if ord_rep:
-                    self.store.save_message(
-                        owner_uid=my_uid,
-                        chat_id=cid,
-                        client_msg_id=ord_rep["client_msg_id"],
-                        sender_uid=int(ord_rep["sender_uid"]),
-                        sender_username=ord_rep["sender_username"],
-                        text=ord_rep.get("text", ""),
-                        msg_type="ord_reply",
-                        quote_text=ord_rep.get("quote_text", ""),
-                        status="delivered",
-                        server_id=int(ord_rep.get("id", 0)),
-                        created_at=float(ord_rep.get("created_at", time.time())),
-                    )
-                if on_updated:
-                    on_updated()
-            else:
-                self.store.enqueue_sync(my_uid, "/api/messages", payload)
-
-        self._api_async("POST", "/api/messages", payload, on_done=_sent)
-
-    def send_reaction_remote(self, client_msg_id: str, reaction: str):
-        self._api_async("POST", "/api/messages/react", {"client_msg_id": client_msg_id, "reaction": reaction})
-
-    def flush_sync_queue(self):
-        if self._sync_running:
-            return
-        items = self.store.fetch_pending_sync(limit=10)
-        if not items:
-            return
-        self._sync_running = True
-
-        def _worker():
+    # 1) محاولة تشغيل النسخة المحدّثة من السيرفر (ota_live/app_entry.py أو main.py)
+    for entry in ("app_entry.py", "main.py"):
+        target = os.path.join(live_dir, entry)
+        if os.path.exists(target):
             try:
-                for it in items:
-                    res = self._api_sync(it["method"], it["endpoint"], json.loads(it["payload_json"]))
-                    if res.get("ok"):
-                        self.store.remove_sync_item(int(it["qid"]))
-            finally:
-                self._sync_running = False
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def _api_sync(self, method: str, path: str, body: dict = None) -> dict:
-        me = self.store.get_active_account()
-        tok = me.get("token", "")
-        url = self.server_url + path
-        headers = {"Content-Type": "application/json", "X-Fikrat-Token": tok}
-        data_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as he:
-            try:
-                return json.loads(he.read().decode("utf-8"))
+                sys.path.insert(0, live_dir)
+                ns = {"__name__": "__main__", "__file__": target, "FIKRAT_OTA_CFG": cfg_file}
+                exec(compile(open(target, encoding="utf-8").read(), target, "exec"), ns)
+                return
             except Exception:
-                return {"ok": False, "error": f"HTTP {he.code}"}
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
+                # تراجع تلقائي للنسخة السابقة السليمة عند فشل التحديث الجديد
+                if os.path.exists(prev_dir):
+                    shutil.rmtree(live_dir, ignore_errors=True)
+                    shutil.copytree(prev_dir, live_dir)
+                break
 
-    def _api_async(self, method: str, path: str, body: dict = None, on_done=None):
-        def _run():
-            res = self._api_sync(method, path, body)
-            if on_done:
-                Clock.schedule_once(lambda *_: on_done(res), 0)
-
-        threading.Thread(target=_run, daemon=True).start()
-
-
-class FikratApp(App):
-    def build(self):
-        self.title = "فكرت"
-        ensure_bundled_fonts()
-        export_logo_png()
-        root = FloatLayout()
-        paint_bg(root, (0.06, 0.08, 0.11, 1))
-        ctrl = FikratController(root)
-        splash = FikratSplash(word="فكرت", on_done=ctrl.start_after_splash)
-        root.add_widget(splash)
-        return root
-
+    # 2) التشغيل من النسخة المدمجة داخل الـ APK
+    try:
+        import bundle_fallback
+        if hasattr(bundle_fallback, "main"):
+            bundle_fallback.main()
+    except Exception:
+        show_fatal_error(traceback.format_exc())
 
 if __name__ == "__main__":
-    FikratApp().run()
+    boot()
