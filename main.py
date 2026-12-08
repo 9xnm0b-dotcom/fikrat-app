@@ -40,7 +40,7 @@ def _discover_and_sync_bg(cfg_file, live_dir, prev_dir):
                     cfg["server_url"] = url
                     json.dump(cfg, open(cfg_file, "w", encoding="utf-8"))
     except Exception:
-        pass
+        print('[main.py] handled error')
 
     if srv:
         try:
@@ -63,7 +63,7 @@ def _discover_and_sync_bg(cfg_file, live_dir, prev_dir):
                     cfg["version"] = r.headers.get("X-Bundle-Version", "1")
                     json.dump(cfg, open(cfg_file, "w", encoding="utf-8"))
         except Exception:
-            pass
+            print('[main.py] handled error')
 
 def _launch_direct():
     from kivy.utils import platform
@@ -87,7 +87,7 @@ def _launch_direct():
                 "android.permission.POST_NOTIFICATIONS",
             ])
         except Exception:
-            pass
+            print('[main.py] handled error')
 
     live_dir = os.path.join(base, "ota_live")
     prev_dir = os.path.join(base, "ota_prev")
@@ -107,7 +107,7 @@ def _launch_direct():
                 cfg["server_url"] = url
                 json.dump(cfg, open(cfg_file, "w", encoding="utf-8"))
     except Exception:
-        pass
+        print('[main.py] handled error')
 
     # إكمال فحص التحديثات في الخلفية دون تأخير فتح الواجهة
     threading.Thread(target=_discover_and_sync_bg, args=(cfg_file, live_dir, prev_dir), daemon=True).start()

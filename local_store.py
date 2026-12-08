@@ -248,3 +248,27 @@ class LocalHybridStore:
     def remove_sync_item(self, qid: int):
         with self._lock, self._conn() as con:
             con.execute("DELETE FROM sync_queue WHERE qid=?", (int(qid),))
+
+
+    def search_local(self, query: str, items=None):
+        from ui_lang import search_matches
+        q = (query or "").strip()
+        if not q:
+            return list(items or [])
+        source = items if items is not None else []
+        out = []
+        for it in source:
+            if isinstance(it, dict):
+                vals = [
+                    str(it.get("username", "")),
+                    str(it.get("display_name", "")),
+                    str(it.get("title", "")),
+                    str(it.get("text", "")),
+                    str(it.get("last_message", "")),
+                    str(it.get("bio", "")),
+                ]
+                if search_matches(q, *vals):
+                    out.append(it)
+            elif search_matches(q, str(it)):
+                out.append(it)
+        return out

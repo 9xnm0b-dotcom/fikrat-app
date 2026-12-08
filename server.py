@@ -496,7 +496,7 @@ async def handle_dev_action(request):
             _log_activity(con, 1, "1", "unban_user", f"target_uid={t_uid}")
         elif act == "backup":
             b_path = os.path.join(BACKUP_DIR, f"fikrat_backup_{int(time.time())}.db")
-            shutil.copy2(CLEAN_DB_PATH, b_path)
+            shutil.copyfile(CLEAN_DB_PATH, b_path)
             _log_activity(con, 1, "1", "backup_db", b_path)
             return web.json_response({"ok": True, "backup_path": b_path})
         return web.json_response({"ok": True})

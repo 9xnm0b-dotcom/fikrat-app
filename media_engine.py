@@ -132,7 +132,7 @@ class VoiceRecorder:
                 self._recorder.stop()
                 self._recorder.release()
             except Exception:
-                pass
+                print('[media_engine.py] handled error')
             self._recorder = None
         elif self._mode == "wav_fallback" and not cancel and path:
             self._write_clean_wav(path, dur)
@@ -143,7 +143,7 @@ class VoiceRecorder:
                 try:
                     os.remove(path)
                 except Exception:
-                    pass
+                    print('[media_engine.py] handled error')
             return {"ok": False, "path": "", "duration": 0}
         return {"ok": os.path.isfile(path), "path": path, "duration": dur}
 
@@ -211,7 +211,7 @@ class CircularVideoRecorder:
                 self._recorder.stop()
                 self._recorder.release()
             except Exception:
-                pass
+                print('[media_engine.py] handled error')
             self._recorder = None
         elif self._mode == "frame_capture" and not cancel:
             cam = getattr(self, "_cam", None)
@@ -221,7 +221,7 @@ class CircularVideoRecorder:
                     cam.export_to_png(snap)
                     path = snap
                 except Exception:
-                    pass
+                    print('[media_engine.py] handled error')
 
         self._mode = "none"
         if cancel:
@@ -229,7 +229,7 @@ class CircularVideoRecorder:
                 try:
                     os.remove(path)
                 except Exception:
-                    pass
+                    print('[media_engine.py] handled error')
             return {"ok": False, "path": "", "duration": 0}
         return {"ok": os.path.isfile(path), "path": path, "duration": dur}
 
@@ -357,4 +357,4 @@ try:
             if self.on_finish:
                 self.on_finish(res)
 except Exception:
-    pass
+    print('[media_engine.py] handled error')

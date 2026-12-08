@@ -208,7 +208,7 @@ class ChatScreen(FloatLayout):
                         bubble.add_widget(brow)
                         msg_h += dp(36)
                 except Exception:
-                    pass
+                    print('[ui_chat] caught non-fatal error')
 
             # التفاعلات وعلامة الحالة
             rx_str = ""
@@ -217,8 +217,8 @@ class ChatScreen(FloatLayout):
                 if rx:
                     rx_str = " ".join(set(rx.values()))
             except Exception:
-                pass
-            ticks = "✓✓" if m.get("status") in ("delivered", "read") else "✓"
+                print('[ui_chat] caught non-fatal error')
+            ticks = "" if m.get("status") in ("delivered", "read") else ""
             meta_line = f"{rx_str}   {ticks}" if is_me else rx_str
             if meta_line.strip():
                 bubble.add_widget(FikratLabel(raw_text=meta_line.strip(), fg=self.pal["mut"], fs=11, align="left" if is_me else "right", size_hint_y=None, height=dp(18)))

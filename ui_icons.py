@@ -219,4 +219,4 @@ try:
             Clock.schedule_once(lambda *_: self.on_done() if self.on_done else None, 0.30)
             return False
 except Exception:
-    pass
+    print('[ui_icons.py] handled error')

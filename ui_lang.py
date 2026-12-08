@@ -1,144 +1,155 @@
-# ~/fikrat_v2/ui_lang.py
-APP_NAME_AR = "فكرت"
-APP_NAME_EN = "Fikrat"
+import re
+import unicodedata
 
-LANGS = {
+try:
+    import arabic_reshaper
+except Exception:
+    arabic_reshaper = None
+
+try:
+    from bidi.algorithm import get_display as bidi_get_display
+except Exception:
+    bidi_get_display = None
+
+_ARABIC_CHAR_RE = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿ]")
+_DIACRITICS_RE = re.compile(r"[ً-ٰٟۖ-ۭ]")
+_LATIN_NUM_RE = re.compile(r"^[A-Za-z0-9_.\-+:/@#]+$")
+
+STRINGS = {
     "ar": {
         "app_name": "فكرت",
-        "chats": "المحادثات",
-        "contacts": "جهات الاتصال",
-        "accounts": "الحسابات",
-        "settings": "الإعدادات",
-        "folder_all": "الكل",
-        "folder_unread": "غير مقروءة",
-        "folder_personal": "شخصية",
-        "folder_ords": "الأوردات",
-        "search_hint": "بحث بالاسم أو @المعرف...",
-        "msg_hint": "اكتب رسالة...",
-        "online": "متصل الآن",
-        "typing": "يكتب...",
-        "recording": "يسجل صوتاً...",
-        "dev_panel": "لوحة تحكم المطور",
-        "theme_mode": "المظهر الليلي / النهاري",
-        "language": "اللغة",
-        "add_account": "إضافة حساب",
-        "switch_account": "التبديل السريع",
-        "copy": "نسخ",
-        "reply": "رد",
-        "quote": "اقتباس",
-        "forward": "تحويل",
-        "delete": "حذف",
-        "gallery_internal": "معرض التطبيق",
-        "files_internal": "ملفات التطبيق",
-        "ord_commands": "أوامر الأورد",
-        "offline_banner": "وضع العمل المحلي (سيتم المزامنة تلقائياً)",
+        "login": "دخول",
+        "register": "حساب جديد",
+        "username": "اسم المستخدم",
+        "password": "رمز الدخول",
+        "display_name": "الاسم الظاهر",
+        "bio": "نبذة تعريفية",
+        "submit_login": "دخول إلى النظام",
+        "submit_register": "إنشاء الحساب",
+        "search_hint": "ابحث عن مستخدم، محادثة أو رسالة...",
+        "no_results": "لا توجد نتائج مطابقة للبحث",
+        "lang_ar": "العربية",
+        "lang_en": "English",
+        "lang_switched": "تم تطبيق اللغة وتحديث الاتجاه",
+        "dev_panel": "لوحة المطور",
+        "send": "إرسال",
+        "back": "رجوع",
+        "empty_fields": "يرجى إدخال البيانات المطلوبة",
+        "auth_failed": "بيانات الدخول غير صحيحة",
     },
     "en": {
         "app_name": "Fikrat",
-        "chats": "Chats",
-        "contacts": "Contacts",
-        "accounts": "Accounts",
-        "settings": "Settings",
-        "folder_all": "All",
-        "folder_unread": "Unread",
-        "folder_personal": "Personal",
-        "folder_ords": "Ords",
-        "search_hint": "Search name or @username...",
-        "msg_hint": "Message...",
-        "online": "Online",
-        "typing": "Typing...",
-        "recording": "Recording...",
+        "login": "Sign In",
+        "register": "Create Account",
+        "username": "Username",
+        "password": "Passcode",
+        "display_name": "Display Name",
+        "bio": "Bio",
+        "submit_login": "Enter System",
+        "submit_register": "Register Account",
+        "search_hint": "Search users, chats, or messages...",
+        "no_results": "No matching search results",
+        "lang_ar": "العربية",
+        "lang_en": "English",
+        "lang_switched": "Language and layout direction applied",
         "dev_panel": "Developer Console",
-        "theme_mode": "Dark / Light Theme",
-        "language": "Language",
-        "add_account": "Add Account",
-        "switch_account": "Quick Switch",
-        "copy": "Copy",
-        "reply": "Reply",
-        "quote": "Quote",
-        "forward": "Forward",
-        "delete": "Delete",
-        "gallery_internal": "App Gallery",
-        "files_internal": "App Files",
-        "ord_commands": "Ord Commands",
-        "offline_banner": "Offline Local Mode (Auto-Sync Ready)",
+        "send": "Send",
+        "back": "Back",
+        "empty_fields": "Please fill in required fields",
+        "auth_failed": "Invalid credentials",
     },
 }
 
 _CURRENT_LANG = "ar"
 
-try:
-    import arabic_reshaper
-    from bidi.algorithm import get_display as _bidi_display
-except Exception:
-    arabic_reshaper = None
-    _bidi_display = None
+
+def get_lang() -> str:
+    return _CURRENT_LANG if _CURRENT_LANG in STRINGS else "ar"
 
 
-def register_language(code: str, mapping: dict):
-    c = str(code or "").strip().lower()
-    if c and isinstance(mapping, dict):
-        base = dict(LANGS.get("en", {}))
-        base.update(mapping)
-        LANGS[c] = base
-
-
-def set_language(code: str):
+def set_lang(lang_code: str) -> str:
     global _CURRENT_LANG
-    c = str(code or "ar").strip().lower()
-    if c in LANGS:
-        _CURRENT_LANG = c
-
-
-def get_language() -> str:
+    code = (lang_code or "ar").strip().lower()
+    if code.startswith("en"):
+        _CURRENT_LANG = "en"
+    else:
+        _CURRENT_LANG = "ar"
     return _CURRENT_LANG
 
 
-def has_arabic(text: str) -> bool:
-    for ch in str(text or ""):
-        o = ord(ch)
-        if (0x0600 <= o <= 0x06FF) or (0x0750 <= o <= 0x077F) or (0xFB50 <= o <= 0xFDFF) or (0xFE70 <= o <= 0xFEFF):
-            return True
-    return False
+def is_rtl_lang(lang_code: str = None) -> bool:
+    code = (lang_code or get_lang()).lower()
+    return not code.startswith("en")
 
 
-def shape_text(text: str) -> str:
-    s = str(text or "")
-    if not s or not has_arabic(s):
-        return s
-    if arabic_reshaper is not None and _bidi_display is not None:
-        try:
-            return _bidi_display(arabic_reshaper.reshape(s))
-        except Exception:
-            return s
+def tr(key: str, lang_code: str = None, default: str = None) -> str:
+    code = (lang_code or get_lang()).lower()
+    bucket = STRINGS.get("en" if code.startswith("en") else "ar", STRINGS["ar"])
+    if key in bucket:
+        return bucket[key]
+    if key in STRINGS["ar"]:
+        return STRINGS["ar"][key]
+    return default if default is not None else key
+
+
+def normalize_search_text(text: str) -> str:
+    """تطبيع النص العربي والإنجليزي لضمان بحث دقيق ومطابقة مرنة"""
+    if not text:
+        return ""
+    s = str(text).strip().lower()
+    s = _DIACRITICS_RE.sub("", s)
+    s = re.sub("[أإآٱ]", "ا", s)
+    s = re.sub("ى", "ي", s)
+    s = re.sub("ة", "ه", s)
+    s = re.sub("ؤ", "و", s)
+    s = re.sub("ئ", "ي", s)
+    s = unicodedata.normalize("NFKC", s)
+    s = re.sub(r"\s+", " ", s).strip()
     return s
 
 
-def tr(key: str, lang: str = None) -> str:
-    lc = (lang or _CURRENT_LANG).lower()
-    table = LANGS.get(lc) or LANGS["ar"]
-    val = table.get(key) or LANGS["en"].get(key) or key
-    return shape_text(val)
+def search_matches(query: str, *fields: str) -> bool:
+    """مطابقة استعلام البحث عبر حقول متعددة مع دعم الكلمات المتعددة"""
+    q_norm = normalize_search_text(query)
+    if not q_norm:
+        return True
+    haystack = " | ".join(normalize_search_text(f or "") for f in fields)
+    tokens = [t for t in q_norm.split(" ") if t]
+    return all(tok in haystack for tok in tokens)
 
 
-def font_for_text(text: str, lang: str = None) -> str:
-    from ui_theme import AR_FONT, EN_FONT
-    s = str(text or "")
-    if has_arabic(s):
-        return AR_FONT
-    lc = (lang or _CURRENT_LANG).lower()
-    if lc == "ar" and not any(("A" <= c <= "Z") or ("a" <= c <= "z") for c in s):
-        return AR_FONT
-    return EN_FONT
+def detect_text_direction(text: str, lang_code: str = None) -> str:
+    """تحديد اتجاه النص: rtl للنص العربي أو لغة الواجهة العربية، و ltr للغات اللاتينية والرموز"""
+    s = (text or "").strip()
+    if not s:
+        return "rtl" if is_rtl_lang(lang_code) else "ltr"
+    if _ARABIC_CHAR_RE.search(s):
+        return "rtl"
+    if _LATIN_NUM_RE.match(s):
+        return "ltr"
+    return "rtl" if is_rtl_lang(lang_code) else "ltr"
 
 
-def sync_widget_typography(widget, raw_text: str = None, force_align: str = None):
-    txt = str(raw_text if raw_text is not None else getattr(widget, "text", ""))
-    is_ar = has_arabic(txt)
-    widget.font_name = font_for_text(txt)
-    if hasattr(widget, "base_direction"):
-        widget.base_direction = "rtl" if is_ar else ("rtl" if _CURRENT_LANG == "ar" and not txt else "ltr")
-    if force_align:
-        widget.halign = force_align
-    elif hasattr(widget, "halign"):
-        widget.halign = "right" if is_ar else "left"
+def shape_display_text(text: str, lang_code: str = None) -> str:
+    """تشكيل الحروف العربية وتطبيق خوارزمية الاتجاه البصري بأمان"""
+    if text is None:
+        return ""
+    s = str(text)
+    if not s:
+        return ""
+    direction = detect_text_direction(s, lang_code=lang_code)
+    out = s
+    if _ARABIC_CHAR_RE.search(out):
+        if arabic_reshaper is not None:
+            try:
+                out = arabic_reshaper.reshape(out)
+            except Exception as exc:
+                print(f"[ui_lang] reshape warning: {exc}")
+        if bidi_get_display is not None:
+            try:
+                out = bidi_get_display(out)
+            except Exception as exc:
+                print(f"[ui_lang] bidi warning: {exc}")
+    if direction == "rtl" and not _ARABIC_CHAR_RE.search(s):
+        out = f"\u200f{out}"
+    return out

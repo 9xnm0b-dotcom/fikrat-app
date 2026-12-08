@@ -11,7 +11,7 @@ def _resolve_persistent_dir():
             from android.storage import app_storage_path
             return app_storage_path()
     except Exception:
-        pass
+        print('[ui_theme.py] handled error')
     return BASE_DIR
 
 PERSISTENT_DIR = _resolve_persistent_dir()
@@ -131,7 +131,7 @@ def ensure_bundled_fonts() -> dict:
         if en_ok:
             LabelBase.register(name=EN_FONT, fn_regular=EN_FONT_PATH, fn_bold=EN_FONT_PATH, fn_italic=EN_FONT_PATH, fn_bolditalic=EN_FONT_PATH)
     except Exception:
-        pass
+        print('[ui_theme.py] handled error')
 
     return {"ar_font_verified": ar_ok, "en_font_verified": en_ok}
 
