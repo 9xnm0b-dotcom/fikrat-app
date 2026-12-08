@@ -27,13 +27,25 @@ for _fname in ("fikrat_ar.ttf", "fikrat_en.ttf"):
         ):
             _src = os.path.join(_cand_dir, _fname)
             if os.path.exists(_src) and os.path.getsize(_src) > 1000:
-                shutil.copyfile(_src, _dst)
+                _safe_copy_file(_src, _dst)
                 break
 AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
 EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
 
 AR_FONT = "FikratAR"
 EN_FONT = "FikratEN"
+
+
+def _safe_copy_file(src: str, dst: str) -> bool:
+    try:
+        if not os.path.exists(src) or os.path.getsize(src) < 1000:
+            return False
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(src, "rb") as rf, open(dst, "wb") as wf:
+            wf.write(rf.read())
+        return True
+    except Exception:
+        return False
 
 
 def _ttf_supports_codepoints(ttf_path: str, required_cps: list) -> bool:
@@ -100,13 +112,13 @@ def ensure_bundled_fonts() -> dict:
     if not (os.path.isfile(AR_FONT_PATH) and _ttf_supports_codepoints(AR_FONT_PATH, ar_probe)):
         for cand in ar_candidates:
             if os.path.isfile(cand) and _ttf_supports_codepoints(cand, ar_probe):
-                shutil.copyfile(cand, AR_FONT_PATH)
+                _safe_copy_file(cand, AR_FONT_PATH)
                 break
 
     if not (os.path.isfile(EN_FONT_PATH) and _ttf_supports_codepoints(EN_FONT_PATH, en_probe)):
         for cand in en_candidates:
             if os.path.isfile(cand) and _ttf_supports_codepoints(cand, en_probe):
-                shutil.copyfile(cand, EN_FONT_PATH)
+                _safe_copy_file(cand, EN_FONT_PATH)
                 break
 
     ar_ok = os.path.isfile(AR_FONT_PATH)
