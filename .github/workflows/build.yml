@@ -24,7 +24,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
 
-      - name: Install Buildozer and compatible Cython
+      - name: Install Buildozer and compatible tools
         run: |
           pip install --upgrade "pip<25" "setuptools<70" wheel
           pip install buildozer==1.5.0 cython==0.29.36 virtualenv
@@ -34,12 +34,20 @@ jobs:
           set +o pipefail
           export PATH="$JAVA_HOME/bin:$PATH"
           buildozer -v android debug > build.log 2>&1 || {
-            echo "=== EXACT ERROR DETAILS ==="
-            grep -B 35 -A 5 "Command failed:" build.log || tail -n 100 build.log
+            echo "=== EXACT ERROR TRACEBACK ==="
+            tail -n 60 build.log
             exit 1
           }
 
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-error-log
+          path: build.log
+
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Fikrat-v2-APK
