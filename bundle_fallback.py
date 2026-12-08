@@ -241,19 +241,23 @@ class FikratController:
         self._api_async("POST", "/api/auth/register", {"username": username, "display_name": display_name, "password": password}, on_done=self._on_auth_done)
 
     def _on_auth_done(self, res: dict):
-        if not res.get("ok"):
-            self.banner.notify(res.get("error") or "فشل تسجيل الدخول", is_error=True)
-            return
-        self.store.save_account(
-            uid=int(res["uid"]),
-            username=res["username"],
-            token=res["token"],
-            display_name=res.get("display_name", res["username"]),
-            bio=res.get("bio", ""),
-            activate=True,
-        )
-        self.banner.notify(f"مرحباً بك في فكرت @{res['username']}")
-        self.go_home()
+        try:
+            if not isinstance(res, dict) or not res.get("ok"):
+                err = res.get("error") if isinstance(res, dict) else "تعذر الاتصال بالسيرفر"
+                self.banner.notify(str(err or "فشل تسجيل الدخول"), is_error=True)
+                return
+            self.store.save_account(
+                uid=int(res["uid"]),
+                username=str(res["username"]),
+                token=str(res["token"]),
+                display_name=str(res.get("display_name") or res["username"]),
+                bio=str(res.get("bio") or ""),
+                activate=True,
+            )
+            self.banner.notify(f"مرحباً بك في فكرت @{res['username']}")
+            self.go_home()
+        except Exception as e:
+            self.banner.notify(f"خطأ أثناء فتح الحساب: {e}", is_error=True)
 
     def refresh_chats_from_server(self):
         me = self.store.get_active_account()

@@ -22,7 +22,6 @@ class _ArchFieldBox(BoxLayout):
     def __init__(self, label_raw: str, hint_raw: str, pal: dict, password: bool = False, **kw):
         super().__init__(orientation="vertical", spacing=dp(5), size_hint_y=None, height=dp(76), **kw)
         self.pal = pal
-        self._focused = False
 
         header = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(20), padding=[dp(4), 0])
         self.lbl = FikratLabel(raw_text=label_raw, fg=pal["mut"], fs=12, bold=True, align="right", size_hint_y=None, height=dp(20))
@@ -34,7 +33,7 @@ class _ArchFieldBox(BoxLayout):
             from kivy.graphics import Color, RoundedRectangle, Line
             self._bg_col = Color(*pal["pill"])
             self._bg_rect = RoundedRectangle(pos=self.frame.pos, size=self.frame.size, radius=[dp(13)])
-            self._bd_col = Color(pal["acc"][0], pal["acc"][1], pal["acc"][2], 0.28)
+            self._bd_col = Color(pal["acc"][0], pal["acc"][1], pal["acc"][2], 0.32)
             self._bd_line = Line(rounded_rectangle=(self.frame.x, self.frame.y, self.frame.width, self.frame.height, dp(13)), width=1.15)
         self.frame.bind(pos=self._sync_canvas, size=self._sync_canvas)
 
@@ -72,14 +71,13 @@ class _ArchFieldBox(BoxLayout):
         self._bd_line.rounded_rectangle = (self.frame.x, self.frame.y, self.frame.width, self.frame.height, dp(13))
 
     def _on_focus(self, _inst, val):
-        self._focused = bool(val)
         acc = self.pal["acc"]
-        if self._focused:
+        if val:
             self._bd_col.rgba = (acc[0], acc[1], acc[2], 0.95)
             self._bd_line.width = 1.6
             self.lbl.color = acc
         else:
-            self._bd_col.rgba = (acc[0], acc[1], acc[2], 0.28)
+            self._bd_col.rgba = (acc[0], acc[1], acc[2], 0.32)
             self._bd_line.width = 1.15
             self.lbl.color = self.pal["mut"]
 
@@ -112,7 +110,6 @@ class AuthScreen(BoxLayout):
         top_row.add_widget(BoxLayout())
         self.add_widget(top_row)
 
-        # بطاقة معمارية مركزية تضم الهوية والتبويبات ومستطيلات المعطيات
         from kivy.uix.scrollview import ScrollView
         sv = ScrollView(do_scroll_x=False)
         card_wrap = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(4), dp(4)], spacing=dp(12))
@@ -135,7 +132,6 @@ class AuthScreen(BoxLayout):
         self.card.add_widget(self.title_lbl)
         self.card.add_widget(self.sub_lbl)
 
-        # شريط تبويب معماري للتبديل بين الدخول والتسجيل
         tabs = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(8), padding=[dp(4), dp(4)])
         with tabs.canvas.before:
             from kivy.graphics import Color, RoundedRectangle
@@ -151,24 +147,17 @@ class AuthScreen(BoxLayout):
         tabs.add_widget(self.tab_reg)
         self.card.add_widget(tabs)
 
-        # مستطيلات المعطيات المعمارية
-        self.dname_box = _ArchFieldBox("الاسم الكامل", "مثال: حيدر فكرت", self.pal, password=False)
-        self.dname_box.height = 0
-        self.dname_box.opacity = 0
-        self.dname_box.disabled = True
+        self.fields_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10))
+        self.fields_box.bind(minimum_height=self.fields_box.setter("height"))
 
+        self.dname_box = _ArchFieldBox("الاسم الكامل", "مثال: حيدر فكرت", self.pal, password=False)
         self.uname_box = _ArchFieldBox("اسم المستخدم (@username)", "أدخل اليوزر هنا...", self.pal, password=False)
         self.pass_box = _ArchFieldBox("كلمة المرور", "••••••••", self.pal, password=True)
-
         self.pass2_box = _ArchFieldBox("تأكيد كلمة المرور", "أعد كتابة كلمة المرور", self.pal, password=True)
-        self.pass2_box.height = 0
-        self.pass2_box.opacity = 0
-        self.pass2_box.disabled = True
 
-        self.card.add_widget(self.dname_box)
-        self.card.add_widget(self.uname_box)
-        self.card.add_widget(self.pass_box)
-        self.card.add_widget(self.pass2_box)
+        self.fields_box.add_widget(self.uname_box)
+        self.fields_box.add_widget(self.pass_box)
+        self.card.add_widget(self.fields_box)
 
         self.submit_btn = PillButton(text_raw="دخول إلى فكرت", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=15, radius=15, size_hint_y=None, height=dp(50))
         self.submit_btn.bind(on_release=lambda *_: self._submit())
@@ -195,29 +184,41 @@ class AuthScreen(BoxLayout):
         self.tab_reg.bg_col.rgba = self.pal["acc"] if is_reg else (0, 0, 0, 0)
         self.tab_reg.lbl.color = (1, 1, 1, 1) if is_reg else self.pal["mut"]
 
-        for box in (self.dname_box, self.pass2_box):
-            box.height = dp(76) if is_reg else 0
-            box.opacity = 1.0 if is_reg else 0.0
-            box.disabled = not is_reg
+        self.fields_box.clear_widgets()
+        if is_reg:
+            self.fields_box.add_widget(self.dname_box)
+            self.fields_box.add_widget(self.uname_box)
+            self.fields_box.add_widget(self.pass_box)
+            self.fields_box.add_widget(self.pass2_box)
+        else:
+            self.fields_box.add_widget(self.uname_box)
+            self.fields_box.add_widget(self.pass_box)
 
         self.sub_lbl.set_raw("أنشئ حسابك الشخصي في ثوانٍ" if is_reg else "منصة المراسلة السريعة والآمنة", align="center")
         self.submit_btn.lbl.set_raw("إنشاء الحساب والمتابعة" if is_reg else "دخول إلى فكرت", align="center")
 
+    def _notify(self, msg: str, is_error: bool = False):
+        if hasattr(self.ctrl, "banner") and self.ctrl.banner:
+            self.ctrl.banner.notify(msg, is_error=is_error)
+
     def _submit(self):
-        u = str(self.uname_box.text or "").strip()
-        p = str(self.pass_box.text or "").strip()
-        if not u or not p:
-            self.ctrl.toast("يرجى إدخال اسم المستخدم وكلمة المرور", error=True)
-            return
-        if self._mode == "register":
-            d = str(self.dname_box.text or "").strip()
-            p2 = str(self.pass2_box.text or "").strip()
-            if p != p2:
-                self.ctrl.toast("كلمتا المرور غير متطابقتين", error=True)
+        try:
+            u = str(self.uname_box.text or "").strip()
+            p = str(self.pass_box.text or "").strip()
+            if not u or not p:
+                self._notify("يرجى إدخال اسم المستخدم وكلمة المرور", is_error=True)
                 return
-            self.ctrl.auth_register(u, d or u, p)
-        else:
-            self.ctrl.auth_login(u, p)
+            if self._mode == "register":
+                d = str(self.dname_box.text or "").strip()
+                p2 = str(self.pass2_box.text or "").strip()
+                if p != p2:
+                    self._notify("كلمتا المرور غير متطابقتين", is_error=True)
+                    return
+                self.ctrl.auth_register(u, d or u, p)
+            else:
+                self.ctrl.auth_login(u, p)
+        except Exception as e:
+            self._notify(f"خطأ: {e}", is_error=True)
 
 
 class SideMenuOverlay(FloatLayout):
