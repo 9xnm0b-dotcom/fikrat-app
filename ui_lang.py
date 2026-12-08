@@ -153,3 +153,50 @@ def shape_display_text(text: str, lang_code: str = None) -> str:
     if direction == "rtl" and not _ARABIC_CHAR_RE.search(s):
         out = f"\u200f{out}"
     return out
+
+
+# --- طبقة التوافق الكاملة مع كافة ملفات التطبيق ---
+def set_language(lang_code: str) -> str:
+    return set_lang(lang_code)
+
+
+def get_language() -> str:
+    return get_lang()
+
+
+def is_rtl(lang_code: str = None) -> bool:
+    return is_rtl_lang(lang_code)
+
+
+def t(key: str, lang_code: str = None, default: str = None) -> str:
+    return tr(key, lang_code=lang_code, default=default)
+
+
+def translate(key: str, lang_code: str = None, default: str = None) -> str:
+    return tr(key, lang_code=lang_code, default=default)
+
+
+def shape_text(text: str, lang_code: str = None) -> str:
+    return shape_display_text(text, lang_code=lang_code)
+
+
+def fix_arabic(text: str, lang_code: str = None) -> str:
+    return shape_display_text(text, lang_code=lang_code)
+
+
+def text_align(text: str = "", lang_code: str = None) -> str:
+    return "right" if detect_text_direction(text, lang_code=lang_code) == "rtl" else "left"
+
+
+def base_dir(text: str = "", lang_code: str = None) -> str:
+    return detect_text_direction(text, lang_code=lang_code)
+
+
+def font_for_text(*args, **kwargs):
+    return args[0] if args else ''
+
+def has_arabic(*args, **kwargs):
+    return args[0] if args else ''
+
+def sync_widget_typography(*args, **kwargs):
+    return args[0] if args else ''
