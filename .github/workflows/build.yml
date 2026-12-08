@@ -8,6 +8,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,14 +24,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
 
-      - name: Install Buildozer and Cython
+      - name: Install Buildozer and compatible tools
         run: |
-          pip install --upgrade pip
-          pip install buildozer==1.5.0 cython==0.29.36 virtualenv
+          pip install --upgrade "pip<25" "setuptools<70" wheel
+          pip install buildozer==1.5.0 cython==3.0.11 virtualenv
 
       - name: Build Android APK
         run: |
-          yes | buildozer -v android debug
+          set +o pipefail
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          buildozer -v android debug > build.log 2>&1 || {
+            echo "=== EXACT ERROR TRACEBACK ==="
+            grep -B 25 -A 5 "Command failed:" build.log || tail -n 80 build.log
+            exit 1
+          }
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
