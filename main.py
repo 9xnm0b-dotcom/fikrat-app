@@ -137,5 +137,23 @@ def _launch_direct():
     import bundle_fallback
     bundle_fallback.FikratApp().run()
 
+def _show_crash(err_txt):
+    from kivy.app import App
+    from kivy.uix.scrollview import ScrollView
+    from kivy.uix.label import Label
+    class CrashView(App):
+        def build(self):
+            sv = ScrollView()
+            lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top", font_size="12sp")
+            lbl.bind(texture_size=lambda i, v: setattr(i, "height", v[1]))
+            lbl.bind(width=lambda i, v: setattr(i, "text_size", (v - 20, None)))
+            sv.add_widget(lbl)
+            return sv
+    CrashView().run()
+
 if __name__ == "__main__":
-    _launch_direct()
+    try:
+        _launch_direct()
+    except Exception:
+        import traceback
+        _show_crash(traceback.format_exc())

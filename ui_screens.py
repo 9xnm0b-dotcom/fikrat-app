@@ -179,9 +179,13 @@ class AuthScreen(BoxLayout):
     def _set_mode(self, mode: str):
         self._mode = mode
         is_reg = (mode == "register")
-        self.tab_login.bg_col.rgba = self.pal["acc"] if not is_reg else (0, 0, 0, 0)
+        for inst in self.tab_login.canvas.before.children:
+            if hasattr(inst, "rgba"):
+                inst.rgba = self.pal["acc"] if not is_reg else (0, 0, 0, 0)
+        for inst in self.tab_reg.canvas.before.children:
+            if hasattr(inst, "rgba"):
+                inst.rgba = self.pal["acc"] if is_reg else (0, 0, 0, 0)
         self.tab_login.lbl.color = (1, 1, 1, 1) if not is_reg else self.pal["mut"]
-        self.tab_reg.bg_col.rgba = self.pal["acc"] if is_reg else (0, 0, 0, 0)
         self.tab_reg.lbl.color = (1, 1, 1, 1) if is_reg else self.pal["mut"]
 
         self.fields_box.clear_widgets()
