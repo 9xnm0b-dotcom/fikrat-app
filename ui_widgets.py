@@ -97,6 +97,16 @@ def _clamp_rgba(c, default=(0.14, 0.56, 0.92, 0.95)):
     return (r, g, b, a)
 
 
+def _clamp_rgba(c, default=(0.14, 0.56, 0.92, 0.95)):
+    if not c or len(c) < 3:
+        return default
+    r = max(0.0, min(1.0, float(c[0])))
+    g = max(0.0, min(1.0, float(c[1])))
+    b = max(0.0, min(1.0, float(c[2])))
+    a = max(0.0, min(1.0, float(c[3] if len(c) > 3 else 1.0)))
+    return (r, g, b, a)
+
+
 def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=10, line_w=1.1):
     """تنقيح سيبراني عمراني: ربط لمرة واحدة بدون تسرب مستمعين، وحساب أبعاد آمن ضد الصغر"""
     from kivy.graphics import Color, RoundedRectangle, Line
