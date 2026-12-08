@@ -1,3 +1,16 @@
+import os
+
+def _safe_copy_file(src: str, dst: str) -> bool:
+    try:
+        if not src or not os.path.exists(src) or os.path.getsize(src) < 1000:
+            return False
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(src, "rb") as rf, open(dst, "wb") as wf:
+            wf.write(rf.read())
+        return True
+    except Exception:
+        return False
+
 # ~/fikrat_v2/ui_theme.py
 import os
 import shutil
@@ -34,18 +47,6 @@ EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
 
 AR_FONT = "FikratAR"
 EN_FONT = "FikratEN"
-
-
-def _safe_copy_file(src: str, dst: str) -> bool:
-    try:
-        if not os.path.exists(src) or os.path.getsize(src) < 1000:
-            return False
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(src, "rb") as rf, open(dst, "wb") as wf:
-            wf.write(rf.read())
-        return True
-    except Exception:
-        return False
 
 
 def _ttf_supports_codepoints(ttf_path: str, required_cps: list) -> bool:
