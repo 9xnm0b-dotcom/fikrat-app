@@ -87,29 +87,143 @@ class ClickBox(ButtonBehavior, BoxLayout):
             paint_bg(self, bg, radius=radius, border_rgba=border)
 
 
-class IconButton(ButtonBehavior, BoxLayout):
-    """زر أيقونة متجهية نظيف بدون كلمات نصية"""
-    def __init__(self, kind="back", fg=(1, 1, 1, 1), bg=None, size_dp=40, radius=20, **kw):
-        super().__init__(
-            orientation="vertical",
-            size_hint=(None, None),
-            size=(dp(size_dp), dp(size_dp)),
-            padding=[dp(8), dp(8)],
-            **kw,
-        )
-        if bg is not None:
-            paint_bg(self, bg, radius=radius)
-        self.icon = VectorIcon(kind=kind, fg=fg)
-        self.add_widget(self.icon)
+def _clamp_rgba(c, default=(0.14, 0.56, 0.92, 0.95)):
+    if not c or len(c) < 3:
+        return default
+    r = max(0.0, min(1.0, float(c[0])))
+    g = max(0.0, min(1.0, float(c[1])))
+    b = max(0.0, min(1.0, float(c[2])))
+    a = max(0.0, min(1.0, float(c[3] if len(c) > 3 else 1.0)))
+    return (r, g, b, a)
+
+
+def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=10, line_w=1.1):
+    """تنقيح سيبراني عمراني: ربط لمرة واحدة بدون تسرب مستمعين، وحساب أبعاد آمن ضد الصغر"""
+    from kivy.graphics import Color, RoundedRectangle, Line
+    from kivy.metrics import dp
+
+    if hasattr(widget, "background_normal"):
+        widget.background_normal = ""
+        widget.background_down = ""
+        widget.background_color = (0, 0, 0, 0)
+
+    widget._cyber_fill = _clamp_rgba(fill_rgba, (0.12, 0.16, 0.24, 0.94))
+    widget._cyber_border = _clamp_rgba(border_rgba, (0.40, 0.74, 0.98, 0.55))
+    widget._cyber_accent = _clamp_rgba(accent_rgba) if accent_rgba else None
+    widget._cyber_radius = max(1.0, float(radius))
+    widget._cyber_lw = max(0.6, float(line_w))
+
+    def _redraw(*_):
+        widget.canvas.before.clear()
+        x, y = float(widget.x), float(widget.y)
+        w, h = max(float(widget.width), 2.0), max(float(widget.height), 2.0)
+        r = dp(widget._cyber_radius)
+        lw = dp(widget._cyber_lw)
+
+        eff_fill = widget._cyber_fill
+        eff_border = widget._cyber_border
+        eff_accent = widget._cyber_accent
+
+        if getattr(widget, "disabled", False):
+            eff_fill = (eff_fill[0] * 0.5, eff_fill[1] * 0.5, eff_fill[2] * 0.5, max(0.30, eff_fill[3] * 0.6))
+            eff_border = (eff_border[0] * 0.55, eff_border[1] * 0.55, eff_border[2] * 0.55, 0.40)
+            eff_accent = None
+
+        inner_w = max(w - lw, 2.0)
+        inner_h = max(h - lw, 2.0)
+        inner_r = max(min(r - lw * 0.5, inner_w * 0.45, inner_h * 0.45), 1.0)
+
+        with widget.canvas.before:
+            Color(*eff_fill)
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=[min(r, w * 0.5, h * 0.5)])
+            Color(*eff_border)
+            Line(rounded_rectangle=(x + lw * 0.5, y + lw * 0.5, inner_w, inner_h, inner_r), width=lw)
+            if eff_accent and w >= dp(24):
+                Color(*eff_accent)
+                tick_w = min(w * 0.28, dp(34))
+                tick_x = x + (w - tick_w) * 0.5
+                tick_y = y + min(dp(2.2), h * 0.15)
+                Line(points=[tick_x, tick_y, tick_x + tick_w, tick_y], width=dp(1.25))
+
+    widget._cyber_redraw = _redraw
+    if not getattr(widget, "_cyber_bound", False):
+        widget._cyber_bound = True
+        widget.bind(pos=_redraw, size=_redraw, disabled=_redraw)
+    _redraw()
+    return widget
 
 
 class PillButton(ButtonBehavior, BoxLayout):
-    """زر كبسولي محصّن بالخط المتطابق مع اللغة"""
-    def __init__(self, text_raw="", bg=(0.18, 0.62, 0.96, 1), fg=(1, 1, 1, 1), fs=13, bold=True, radius=16, **kw):
-        super().__init__(orientation="horizontal", padding=[dp(12), dp(6)], **kw)
-        paint_bg(self, bg, radius=radius)
-        self.lbl = FikratLabel(raw_text=text_raw, fg=fg, fs=fs, bold=bold, align="center")
+    """زر سيبراني عمراني موحد بهندسة حدود دقيقة واستجابة لمسية مستقرة"""
+    def __init__(self, text_raw="", bg=(0.14, 0.56, 0.92, 0.96), fg=(0.97, 0.99, 1.0, 1.0),
+                 fs=13, bold=True, radius=10, border=(0.45, 0.80, 1.0, 0.55),
+                 accent=(0.62, 0.90, 1.0, 0.85), **kw):
+        kw.setdefault("size_hint_y", None)
+        kw.setdefault("height", dp(44))
+        super().__init__(orientation="horizontal", padding=[dp(14), dp(7)], **kw)
+        self._base_bg = _clamp_rgba(bg, (0.14, 0.56, 0.92, 0.96))
+        self._base_fg = _clamp_rgba(fg, (0.97, 0.99, 1.0, 1.0))
+        self._base_border = _clamp_rgba(border, (0.45, 0.80, 1.0, 0.55))
+        self._base_accent = _clamp_rgba(accent) if accent else None
+        self._radius = max(1.0, float(radius))
+        self.lbl = FikratLabel(raw_text=text_raw, fg=self._base_fg, fs=fs, bold=bold, align="center")
         self.add_widget(self.lbl)
+        apply_cyber_frame(self, self._base_bg, self._base_border, self._base_accent, radius=self._radius)
+
+    def set_cyber_style(self, bg=None, fg=None, border=None, accent=None, radius=None):
+        if bg is not None:
+            self._base_bg = _clamp_rgba(bg, self._base_bg)
+        if fg is not None:
+            self._base_fg = _clamp_rgba(fg, self._base_fg)
+            if getattr(self, "lbl", None) is not None:
+                self.lbl.color = self._base_fg
+        if border is not None:
+            self._base_border = _clamp_rgba(border, self._base_border)
+        if accent is not None:
+            self._base_accent = _clamp_rgba(accent, self._base_accent or (0.62, 0.90, 1.0, 0.85))
+        if radius is not None:
+            self._radius = max(1.0, float(radius))
+        apply_cyber_frame(self, self._base_bg, self._base_border, self._base_accent, radius=self._radius)
+
+    def on_press(self):
+        if self.disabled:
+            return
+        press_bg = (
+            min(self._base_bg[0] * 1.18, 1.0),
+            min(self._base_bg[1] * 1.18, 1.0),
+            min(self._base_bg[2] * 1.18, 1.0),
+            self._base_bg[3],
+        )
+        apply_cyber_frame(self, press_bg, (0.85, 0.96, 1.0, 0.90), self._base_accent, radius=self._radius)
+        return super().on_press()
+
+    def on_release(self):
+        apply_cyber_frame(self, self._base_bg, self._base_border, self._base_accent, radius=self._radius)
+        return super().on_release()
+
+
+class IconButton(ButtonBehavior, BoxLayout):
+    """زر أيقونة سيبراني عمراني بإطار هندسي ثابت وآمن"""
+    def __init__(self, icon_name="arrow_back", size_dp=38, bg=(0.11, 0.15, 0.22, 0.92),
+                 fg=(0.88, 0.94, 1.0, 1.0), border=(0.35, 0.65, 0.92, 0.42), radius=9, **kw):
+        super().__init__(orientation="horizontal", size_hint=(None, None), size=(dp(size_dp), dp(size_dp)), **kw)
+        self._base_bg = _clamp_rgba(bg, (0.11, 0.15, 0.22, 0.92))
+        self._base_fg = _clamp_rgba(fg, (0.88, 0.94, 1.0, 1.0))
+        self._base_border = _clamp_rgba(border, (0.35, 0.65, 0.92, 0.42))
+        self._radius = max(1.0, float(radius))
+        self.icon_lbl = FikratLabel(raw_text=icon_name, fg=self._base_fg, fs=max(12, int(size_dp * 0.42)), bold=True, align="center")
+        self.add_widget(self.icon_lbl)
+        apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
+
+    def on_press(self):
+        if self.disabled:
+            return
+        apply_cyber_frame(self, (0.18, 0.45, 0.78, 0.95), (0.75, 0.92, 1.0, 0.85), None, radius=self._radius)
+        return super().on_press()
+
+    def on_release(self):
+        apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
+        return super().on_release()
 
 
 class TopPillBanner(FloatLayout):

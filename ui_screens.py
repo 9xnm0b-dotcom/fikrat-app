@@ -94,6 +94,20 @@ class _ArchFieldBox(BoxLayout):
         self.inp.text = val
 
 
+
+def _style_all_screen_buttons(root_widget, pal):
+    from kivy.uix.behaviors import ButtonBehavior
+    from kivy.uix.button import Button
+    accent_c = pal.get("acc", (0.16, 0.58, 0.94, 0.95))
+    border_c = pal.get("border", (0.42, 0.76, 1.0, 0.55))
+    for w in root_widget.walk():
+        if isinstance(w, (PillButton, IconButton)):
+            continue
+        if isinstance(w, (ButtonBehavior, Button)):
+            if not getattr(w, "_cyber_styled", False):
+                w._cyber_styled = True
+                apply_cyber_frame(w, (0.11, 0.15, 0.22, 0.92), border_c, accent_c, radius=9)
+
 class AuthScreen(BoxLayout):
     """واجهة الدخول والتسجيل المعمارية المستقلة"""
     def __init__(self, app_ctrl, **kw):
@@ -179,14 +193,18 @@ class AuthScreen(BoxLayout):
     def _set_mode(self, mode: str):
         self._mode = mode
         is_reg = (mode == "register")
-        for inst in self.tab_login.canvas.before.children:
-            if hasattr(inst, "rgba"):
-                inst.rgba = self.pal["acc"] if not is_reg else (0, 0, 0, 0)
-        for inst in self.tab_reg.canvas.before.children:
-            if hasattr(inst, "rgba"):
-                inst.rgba = self.pal["acc"] if is_reg else (0, 0, 0, 0)
-        self.tab_login.lbl.color = (1, 1, 1, 1) if not is_reg else self.pal["mut"]
-        self.tab_reg.lbl.color = (1, 1, 1, 1) if is_reg else self.pal["mut"]
+        if hasattr(self.tab_login, "set_cyber_style"):
+            self.tab_login.set_cyber_style(
+                bg=self.pal["acc"] if not is_reg else (0.09, 0.12, 0.18, 0.65),
+                fg=(1, 1, 1, 1) if not is_reg else self.pal["mut"],
+                border=self.pal.get("border", (0.35, 0.65, 0.92, 0.5)) if not is_reg else (0.25, 0.32, 0.42, 0.35),
+            )
+        if hasattr(self.tab_reg, "set_cyber_style"):
+            self.tab_reg.set_cyber_style(
+                bg=self.pal["acc"] if is_reg else (0.09, 0.12, 0.18, 0.65),
+                fg=(1, 1, 1, 1) if is_reg else self.pal["mut"],
+                border=self.pal.get("border", (0.35, 0.65, 0.92, 0.5)) if is_reg else (0.25, 0.32, 0.42, 0.35),
+            )
 
         self.fields_box.clear_widgets()
         if is_reg:
