@@ -1,3 +1,4 @@
+import os
 import re
 import unicodedata
 
@@ -155,6 +156,7 @@ def shape_display_text(text: str, lang_code: str = None) -> str:
     return out
 
 
+
 # --- طبقة التوافق الكاملة مع كافة ملفات التطبيق ---
 def set_language(lang_code: str) -> str:
     return set_lang(lang_code)
@@ -184,6 +186,10 @@ def fix_arabic(text: str, lang_code: str = None) -> str:
     return shape_display_text(text, lang_code=lang_code)
 
 
+def has_arabic(text: str) -> bool:
+    return bool(_ARABIC_CHAR_RE.search(str(text or "")))
+
+
 def text_align(text: str = "", lang_code: str = None) -> str:
     return "right" if detect_text_direction(text, lang_code=lang_code) == "rtl" else "left"
 
@@ -192,11 +198,40 @@ def base_dir(text: str = "", lang_code: str = None) -> str:
     return detect_text_direction(text, lang_code=lang_code)
 
 
-def font_for_text(*args, **kwargs):
-    return args[0] if args else ''
+def font_for_text(text: str = "", *args, **kwargs) -> str:
+    import kivy
+    kivy_fonts = os.path.join(os.path.dirname(kivy.__file__), "data", "fonts")
+    try:
+        import ui_theme
+        ui_theme.ensure_fonts()
+        ar_p = getattr(ui_theme, "AR_FONT_PATH", "")
+        en_p = getattr(ui_theme, "EN_FONT_PATH", "")
+        if has_arabic(text) or is_rtl_lang():
+            for cand in (ar_p, "/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/NotoSansArabic-Regular.ttf", en_p):
+                if cand and os.path.isfile(cand) and os.path.getsize(cand) > 1000:
+                    return cand
+        for cand in (en_p, ar_p, "/system/fonts/Roboto-Regular.ttf", os.path.join(kivy_fonts, "DejaVuSans.ttf")):
+            if cand and os.path.isfile(cand) and os.path.getsize(cand) > 1000:
+                return cand
+    except Exception:
+        pass
+    for cand in ("/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/Roboto-Regular.ttf", os.path.join(kivy_fonts, "DejaVuSans.ttf"), os.path.join(kivy_fonts, "Roboto-Regular.ttf")):
+        if os.path.isfile(cand) and os.path.getsize(cand) > 1000:
+            return cand
+    return os.path.join(kivy_fonts, "Roboto-Regular.ttf")
 
-def has_arabic(*args, **kwargs):
-    return args[0] if args else ''
 
-def sync_widget_typography(*args, **kwargs):
-    return args[0] if args else ''
+def sync_widget_typography(widget, raw_text: str = None, align: str = "auto"):
+    if widget is None:
+        return
+    txt = str(raw_text if raw_text is not None else getattr(widget, "text", "") or "")
+    widget.font_name = font_for_text(txt)
+    if align in ("left", "right", "center", "justify"):
+        widget.halign = align
+    else:
+        widget.halign = "right" if detect_text_direction(txt) == "rtl" else "left"
+    if hasattr(widget, "base_direction"):
+        try:
+            widget.base_direction = detect_text_direction(txt)
+        except Exception:
+            pass

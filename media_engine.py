@@ -234,127 +234,126 @@ class CircularVideoRecorder:
         return {"ok": os.path.isfile(path), "path": path, "duration": dur}
 
 
-try:
-    from kivy.uix.boxlayout import BoxLayout
-    from kivy.uix.floatlayout import FloatLayout
-    from kivy.uix.scrollview import ScrollView
-    from kivy.uix.gridlayout import GridLayout
-    from kivy.uix.camera import Camera
-    from kivy.graphics import Color, Ellipse, Line, StencilPush, StencilUse, StencilUnUse, StencilPop
-    from kivy.metrics import dp
-    from kivy.clock import Clock
-    from ui_lang import tr
-    from ui_widgets import paint_bg, FikratLabel, PillButton, ClickBox, IconButton
+from kivy.metrics import dp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.gridlayout import GridLayout
+Camera = None  # lazy-loaded inside CircularCameraOverlay
+from kivy.graphics import Color, Ellipse, Line, StencilPush, StencilUse, StencilUnUse, StencilPop
+from kivy.metrics import dp
+from kivy.clock import Clock
+from ui_lang import tr
+from ui_widgets import paint_bg, FikratLabel, PillButton, ClickBox, IconButton
 
-    class InternalMediaPicker(BoxLayout):
-        """متصفح المعرض والملفات المدمج داخل تطبيق فكرت"""
-        def __init__(self, pal: dict, on_pick=None, on_close=None, **kw):
-            super().__init__(orientation="vertical", size_hint=(1, None), height=dp(320), padding=[dp(10), dp(8)], spacing=dp(8), **kw)
-            paint_bg(self, pal["card"], radius=18, border_rgba=pal["border"])
-            self.pal = pal
-            self.on_pick = on_pick
-            self.on_close = on_close
-            self._cat = "all"
+class InternalMediaPicker(BoxLayout):
+    """متصفح المعرض والملفات المدمج داخل تطبيق فكرت"""
+    def __init__(self, pal: dict, on_pick=None, on_close=None, **kw):
+        super().__init__(orientation="vertical", size_hint=(1, None), height=dp(320), padding=[dp(10), dp(8)], spacing=dp(8), **kw)
+        paint_bg(self, pal["card"], radius=18, border_rgba=pal["border"])
+        self.pal = pal
+        self.on_pick = on_pick
+        self.on_close = on_close
+        self._cat = "all"
 
-            top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38), spacing=dp(6))
-            for cid, label_raw in (("all", tr("folder_all")), ("images", tr("gallery_internal")), ("files", tr("files_internal"))):
-                b = PillButton(text_raw=label_raw, bg=pal["pill"], fg=pal["txt"], fs=12, radius=14)
-                b.bind(on_release=lambda _, c=cid: self.load_category(c))
-                top.add_widget(b)
-            close_btn = IconButton(kind="back", fg=pal["txt"], bg=pal["pill"], size_dp=36, radius=18)
-            close_btn.bind(on_release=lambda *_: self.on_close() if self.on_close else None)
-            top.add_widget(close_btn)
-            self.add_widget(top)
+        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38), spacing=dp(6))
+        for cid, label_raw in (("all", tr("folder_all")), ("images", tr("gallery_internal")), ("files", tr("files_internal"))):
+            b = PillButton(text_raw=label_raw, bg=pal["pill"], fg=pal["txt"], fs=12, radius=14)
+            b.bind(on_release=lambda _, c=cid: self.load_category(c))
+            top.add_widget(b)
+        close_btn = IconButton(kind="back", fg=pal["txt"], bg=pal["pill"], size_dp=36, radius=18)
+        close_btn.bind(on_release=lambda *_: self.on_close() if self.on_close else None)
+        top.add_widget(close_btn)
+        self.add_widget(top)
 
-            self.scroll = ScrollView(do_scroll_x=False)
-            self.grid = GridLayout(cols=1, size_hint_y=None, spacing=dp(6))
-            self.grid.bind(minimum_height=self.grid.setter("height"))
-            self.scroll.add_widget(self.grid)
-            self.add_widget(self.scroll)
-            self.load_category("all")
+        self.scroll = ScrollView(do_scroll_x=False)
+        self.grid = GridLayout(cols=1, size_hint_y=None, spacing=dp(6))
+        self.grid.bind(minimum_height=self.grid.setter("height"))
+        self.scroll.add_widget(self.grid)
+        self.add_widget(self.scroll)
+        self.load_category("all")
 
-        def load_category(self, cat: str):
-            self._cat = cat
-            self.grid.clear_widgets()
-            items = scan_device_media(category=cat, limit=40)
-            if not items:
-                self.grid.add_widget(FikratLabel(raw_text="لا توجد ملفات متاحة حالياً", fg=self.pal["mut"], fs=13, align="center", size_hint_y=None, height=dp(44)))
-                return
-            for it in items:
-                row = ClickBox(bg=self.pal["pill"], radius=12, orientation="horizontal", size_hint_y=None, height=dp(46), padding=[dp(12), dp(6)], spacing=dp(8))
-                kb = round(it["size"] / 1024.0, 1)
-                tag = f"[{it['kind'].upper()}] {it['name']} ({kb} KB)"
-                row.add_widget(FikratLabel(raw_text=tag, fg=self.pal["txt"], fs=13))
-                row.bind(on_release=lambda _, item=it: self.on_pick(item) if self.on_pick else None)
-                self.grid.add_widget(row)
+    def load_category(self, cat: str):
+        self._cat = cat
+        self.grid.clear_widgets()
+        items = scan_device_media(category=cat, limit=40)
+        if not items:
+            self.grid.add_widget(FikratLabel(raw_text="لا توجد ملفات متاحة حالياً", fg=self.pal["mut"], fs=13, align="center", size_hint_y=None, height=dp(44)))
+            return
+        for it in items:
+            row = ClickBox(bg=self.pal["pill"], radius=12, orientation="horizontal", size_hint_y=None, height=dp(46), padding=[dp(12), dp(6)], spacing=dp(8))
+            kb = round(it["size"] / 1024.0, 1)
+            tag = f"[{it['kind'].upper()}] {it['name']} ({kb} KB)"
+            row.add_widget(FikratLabel(raw_text=tag, fg=self.pal["txt"], fs=13))
+            row.bind(on_release=lambda _, item=it: self.on_pick(item) if self.on_pick else None)
+            self.grid.add_widget(row)
 
-    class CircularCameraOverlay(FloatLayout):
-        """عدسة الكاميرا الدائرية الحية وسط شاشة المحادثة لتسجيل الرسائل المرئية"""
-        def __init__(self, pal: dict, on_finish=None, **kw):
-            super().__init__(size_hint=(1, 1), **kw)
-            self.pal = pal
-            self.on_finish = on_finish
-            self.recorder = CircularVideoRecorder()
-            self._sec = 0
+class CircularCameraOverlay(FloatLayout):
+    """عدسة الكاميرا الدائرية الحية وسط شاشة المحادثة لتسجيل الرسائل المرئية"""
+    def __init__(self, pal: dict, on_finish=None, **kw):
+        super().__init__(size_hint=(1, 1), **kw)
+        self.pal = pal
+        self.on_finish = on_finish
+        self.recorder = CircularVideoRecorder()
+        self._sec = 0
+        self._timer = None
+
+        self.circle_box = FloatLayout(size_hint=(None, None), size=(dp(230), dp(230)), pos_hint={"center_x": 0.5, "center_y": 0.56})
+        try:
+            from kivy.uix.camera import Camera as _KivyCam
+            self.cam = _KivyCam(play=True, index=1, resolution=(480, 480), size_hint=(1, 1), pos_hint={"center_x": 0.5, "center_y": 0.5})
+        except Exception:
+            self.cam = None
+        if self.cam is not None:
+            self.circle_box.add_widget(self.cam)
+        self.circle_box.bind(pos=self._mask_circle, size=self._mask_circle)
+        self.add_widget(self.circle_box)
+
+        ctrl = BoxLayout(orientation="horizontal", size_hint=(None, None), size=(dp(240), dp(46)), pos_hint={"center_x": 0.5, "center_y": 0.34}, spacing=dp(12))
+        self.timer_lbl = FikratLabel(raw_text="00:00", fg=pal["txt"], fs=14, bold=True, align="center")
+        stop_btn = PillButton(text_raw="إرسال", bg=pal["acc"], fg=(1, 1, 1, 1), fs=13, radius=18)
+        stop_btn.bind(on_release=lambda *_: self.finish(cancel=False))
+        cancel_btn = PillButton(text_raw="إلغاء", bg=pal["danger"], fg=(1, 1, 1, 1), fs=13, radius=18)
+        cancel_btn.bind(on_release=lambda *_: self.finish(cancel=True))
+        ctrl.add_widget(cancel_btn)
+        ctrl.add_widget(self.timer_lbl)
+        ctrl.add_widget(stop_btn)
+        self.add_widget(ctrl)
+
+    def _mask_circle(self, *_):
+        w = self.circle_box
+        w.canvas.before.clear()
+        w.canvas.after.clear()
+        with w.canvas.before:
+            StencilPush()
+            Ellipse(pos=w.pos, size=w.size)
+            StencilUse()
+        with w.canvas.after:
+            StencilUnUse()
+            Ellipse(pos=w.pos, size=w.size)
+            StencilPop()
+            Color(*self.pal["acc"])
+            Line(circle=(w.center_x, w.center_y, w.width / 2.0), width=2.4)
+
+    def start_recording(self):
+        self._sec = 0
+        self.recorder.start(camera_widget=self.cam)
+        self._timer = Clock.schedule_interval(self._tick, 1.0)
+
+    def _tick(self, _dt):
+        self._sec += 1
+        self.timer_lbl.set_raw(f"00:{self._sec:02d}", align="center")
+        if self._sec >= 60:
+            self.finish(cancel=False)
+            return False
+        return True
+
+    def finish(self, cancel: bool = False):
+        if self._timer is not None:
+            self._timer.cancel()
             self._timer = None
-
-            self.circle_box = FloatLayout(size_hint=(None, None), size=(dp(230), dp(230)), pos_hint={"center_x": 0.5, "center_y": 0.56})
-            try:
-                self.cam = Camera(play=True, index=1, resolution=(480, 480), size_hint=(1, 1), pos_hint={"center_x": 0.5, "center_y": 0.5})
-            except Exception:
-                self.cam = None
-            if self.cam is not None:
-                self.circle_box.add_widget(self.cam)
-            self.circle_box.bind(pos=self._mask_circle, size=self._mask_circle)
-            self.add_widget(self.circle_box)
-
-            ctrl = BoxLayout(orientation="horizontal", size_hint=(None, None), size=(dp(240), dp(46)), pos_hint={"center_x": 0.5, "center_y": 0.34}, spacing=dp(12))
-            self.timer_lbl = FikratLabel(raw_text="00:00", fg=pal["txt"], fs=14, bold=True, align="center")
-            stop_btn = PillButton(text_raw="إرسال", bg=pal["acc"], fg=(1, 1, 1, 1), fs=13, radius=18)
-            stop_btn.bind(on_release=lambda *_: self.finish(cancel=False))
-            cancel_btn = PillButton(text_raw="إلغاء", bg=pal["danger"], fg=(1, 1, 1, 1), fs=13, radius=18)
-            cancel_btn.bind(on_release=lambda *_: self.finish(cancel=True))
-            ctrl.add_widget(cancel_btn)
-            ctrl.add_widget(self.timer_lbl)
-            ctrl.add_widget(stop_btn)
-            self.add_widget(ctrl)
-
-        def _mask_circle(self, *_):
-            w = self.circle_box
-            w.canvas.before.clear()
-            w.canvas.after.clear()
-            with w.canvas.before:
-                StencilPush()
-                Ellipse(pos=w.pos, size=w.size)
-                StencilUse()
-            with w.canvas.after:
-                StencilUnUse()
-                Ellipse(pos=w.pos, size=w.size)
-                StencilPop()
-                Color(*self.pal["acc"])
-                Line(circle=(w.center_x, w.center_y, w.width / 2.0), width=2.4)
-
-        def start_recording(self):
-            self._sec = 0
-            self.recorder.start(camera_widget=self.cam)
-            self._timer = Clock.schedule_interval(self._tick, 1.0)
-
-        def _tick(self, _dt):
-            self._sec += 1
-            self.timer_lbl.set_raw(f"00:{self._sec:02d}", align="center")
-            if self._sec >= 60:
-                self.finish(cancel=False)
-                return False
-            return True
-
-        def finish(self, cancel: bool = False):
-            if self._timer is not None:
-                self._timer.cancel()
-                self._timer = None
-            if self.cam is not None:
-                self.cam.play = False
-            res = self.recorder.stop(cancel=cancel)
-            if self.on_finish:
-                self.on_finish(res)
-except Exception:
-    print('[media_engine.py] handled error')
+        if self.cam is not None:
+            self.cam.play = False
+        res = self.recorder.stop(cancel=cancel)
+        if self.on_finish:
+            self.on_finish(res)
