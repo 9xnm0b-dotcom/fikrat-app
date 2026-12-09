@@ -1,3 +1,90 @@
+import os
+
+# === نظام تبديل اللغة الفوري لشاشة تسجيل الدخول ===
+_AUTH_DICT = {
+    "ar": {
+        "lang_btn": "اللغة: العربية | English",
+        "title": "فكرت",
+        "subtitle": "منصة المراسلة السريعة والآمنة",
+        "tab_login": "تسجيل الدخول",
+        "tab_reg": "إنشاء حساب",
+        "user_lbl": "اسم المستخدم",
+        "user_hint": "أدخل اسم المستخدم...",
+        "name_lbl": "الاسم الكامل",
+        "name_hint": "أدخل اسمك الظاهر...",
+        "pass_lbl": "كلمة المرور",
+        "pass_hint": "********",
+        "show": "إظهار",
+        "hide": "إخفاء",
+        "submit_login": "دخول إلى فكرت",
+        "submit_reg": "إنشاء حساب جديد",
+        "back": "رجوع",
+    },
+    "en": {
+        "lang_btn": "Language: English | العربية",
+        "title": "Fikrat",
+        "subtitle": "Fast & Secure Messaging Platform",
+        "tab_login": "Sign In",
+        "tab_reg": "Create Account",
+        "user_lbl": "Username",
+        "user_hint": "Enter username...",
+        "name_lbl": "Display Name",
+        "name_hint": "Enter your full name...",
+        "pass_lbl": "Password",
+        "pass_hint": "********",
+        "show": "Show",
+        "hide": "Hide",
+        "submit_login": "Sign In to Fikrat",
+        "submit_reg": "Create New Account",
+        "back": "Back",
+    },
+}
+
+def _get_current_lang(ctrl=None):
+    if ctrl is not None:
+        st = getattr(ctrl, "store", None)
+        if st and hasattr(st, "get_setting"):
+            v = st.get_setting("lang", "")
+            if v in ("ar", "en"):
+                return v
+        v = getattr(ctrl, "lang", "")
+        if v in ("ar", "en"):
+            return v
+    return os.environ.get("FIKRAT_LANG", "ar")
+
+def _set_current_lang(lang_code, ctrl=None):
+    lang_code = "en" if lang_code == "en" else "ar"
+    os.environ["FIKRAT_LANG"] = lang_code
+    try:
+        import ui_lang
+        for fn_name in ("set_lang", "set_language", "use_lang"):
+            if hasattr(ui_lang, fn_name) and callable(getattr(ui_lang, fn_name)):
+                getattr(ui_lang, fn_name)(lang_code)
+        for attr_name in ("CURRENT_LANG", "LANG", "ACTIVE_LANG", "_LANG"):
+            if hasattr(ui_lang, attr_name):
+                setattr(ui_lang, attr_name, lang_code)
+    except Exception:
+        pass
+    try:
+        import ui_theme
+        if hasattr(ui_theme, "set_lang"):
+            ui_theme.set_lang(lang_code)
+        elif hasattr(ui_theme, "CURRENT_LANG"):
+            ui_theme.CURRENT_LANG = lang_code
+    except Exception:
+        pass
+    if ctrl is not None:
+        try:
+            ctrl.lang = lang_code
+        except Exception:
+            pass
+        st = getattr(ctrl, "store", None)
+        if st and hasattr(st, "set_setting"):
+            try:
+                st.set_setting("lang", lang_code)
+            except Exception:
+                pass
+
 from ui_widgets import harden_all_buttons
 from ui_lang import font_for_text, shape_text
 # ~/fikrat_v2/ui_screens.py
@@ -113,6 +200,76 @@ def _style_all_screen_buttons(root_widget, pal):
                 apply_cyber_frame(w, (0.11, 0.15, 0.22, 0.92), border_c, accent_c, radius=9)
 
 class AuthScreen(BoxLayout):
+
+    def toggle_auth_language(self, *_):
+        cur = _get_current_lang(getattr(self, "ctrl", None))
+        nxt = "en" if cur == "ar" else "ar"
+        _set_current_lang(nxt, getattr(self, "ctrl", None))
+        if hasattr(self, "ctrl") and hasattr(self.ctrl, "refresh_all_texts"):
+            try:
+                self.ctrl.refresh_all_texts()
+            except Exception:
+                pass
+
+    def apply_auth_language(self, *_):
+        from ui_widgets import enforce_arabic_fonts_tree, harden_all_buttons, pick_font_for_string
+        lang = _get_current_lang(getattr(self, "ctrl", None))
+        d = _AUTH_DICT[lang]
+        is_ar = (lang == "ar")
+        if hasattr(self, "lang_btn"):
+            self.lang_btn.text = d["lang_btn"]
+        # تحديث جميع العناصر النصية في الشاشة حسب معناها الحالي
+        map_ar_to_en = {
+            _AUTH_DICT["ar"]["title"]: d["title"],
+            _AUTH_DICT["en"]["title"]: d["title"],
+            _AUTH_DICT["ar"]["subtitle"]: d["subtitle"],
+            _AUTH_DICT["en"]["subtitle"]: d["subtitle"],
+            _AUTH_DICT["ar"]["tab_login"]: d["tab_login"],
+            _AUTH_DICT["en"]["tab_login"]: d["tab_login"],
+            _AUTH_DICT["ar"]["tab_reg"]: d["tab_reg"],
+            _AUTH_DICT["en"]["tab_reg"]: d["tab_reg"],
+            _AUTH_DICT["ar"]["user_lbl"]: d["user_lbl"],
+            _AUTH_DICT["en"]["user_lbl"]: d["user_lbl"],
+            _AUTH_DICT["ar"]["name_lbl"]: d["name_lbl"],
+            _AUTH_DICT["en"]["name_lbl"]: d["name_lbl"],
+            _AUTH_DICT["ar"]["pass_lbl"]: d["pass_lbl"],
+            _AUTH_DICT["en"]["pass_lbl"]: d["pass_lbl"],
+            _AUTH_DICT["ar"]["show"]: d["show"],
+            _AUTH_DICT["en"]["show"]: d["show"],
+            _AUTH_DICT["ar"]["hide"]: d["hide"],
+            _AUTH_DICT["en"]["hide"]: d["hide"],
+            _AUTH_DICT["ar"]["submit_login"]: d["submit_login"],
+            _AUTH_DICT["en"]["submit_login"]: d["submit_login"],
+            _AUTH_DICT["ar"]["submit_reg"]: d["submit_reg"],
+            _AUTH_DICT["en"]["submit_reg"]: d["submit_reg"],
+            _AUTH_DICT["ar"]["back"]: d["back"],
+            _AUTH_DICT["en"]["back"]: d["back"],
+        }
+        hint_map = {
+            _AUTH_DICT["ar"]["user_hint"]: d["user_hint"],
+            _AUTH_DICT["en"]["user_hint"]: d["user_hint"],
+            "أدخل اليوزر هنا...": d["user_hint"],
+            _AUTH_DICT["ar"]["name_hint"]: d["name_hint"],
+            _AUTH_DICT["en"]["name_hint"]: d["name_hint"],
+        }
+        for w in self.walk():
+            raw_t = getattr(w, "_raw_text", getattr(w, "text", ""))
+            cur_t = getattr(w, "text", "")
+            for candidate in (raw_t, cur_t):
+                if candidate in map_ar_to_en:
+                    w._raw_text = map_ar_to_en[candidate]
+                    w.text = map_ar_to_en[candidate]
+                    break
+            cur_h = getattr(w, "hint_text", "")
+            if cur_h in hint_map:
+                w.hint_text = hint_map[cur_h]
+            if hasattr(w, "halign") and hasattr(w, "hint_text"):
+                w.halign = "right" if is_ar else "left"
+            if hasattr(w, "base_direction"):
+                w.base_direction = "rtl" if is_ar else "ltr"
+        enforce_arabic_fonts_tree(self)
+        harden_all_buttons(self)
+
     """واجهة الدخول والتسجيل المعمارية المستقلة"""
     def __init__(self, app_ctrl, **kw):
         super().__init__(orientation="vertical", padding=[dp(18), dp(22)], spacing=dp(10), **kw)
@@ -132,6 +289,13 @@ class AuthScreen(BoxLayout):
         sv = ScrollView(do_scroll_x=False)
         card_wrap = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(4), dp(4)], spacing=dp(12))
         card_wrap.bind(minimum_height=card_wrap.setter("height"))
+        from ui_widgets import PillButton, apply_cyber_arch_style
+        _top_lang_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38), padding=[dp(4), 0])
+        self.lang_btn = PillButton(text_raw=_AUTH_DICT[_get_current_lang(getattr(self, "ctrl", None))]["lang_btn"], bg=(0.12, 0.17, 0.25, 0.95), fg=(0.25, 0.82, 1.0, 1.0), fs=13, radius=12)
+        apply_cyber_arch_style(self.lang_btn)
+        self.lang_btn.bind(on_release=self.toggle_auth_language)
+        _top_lang_bar.add_widget(self.lang_btn)
+        card_wrap.add_widget(_top_lang_bar)
 
         self.card = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(18), dp(20)], spacing=dp(12))
         self.card.bind(minimum_height=self.card.setter("height"))
@@ -184,6 +348,7 @@ class AuthScreen(BoxLayout):
         card_wrap.add_widget(self.card)
         sv.add_widget(card_wrap)
         self.add_widget(sv)
+        self.apply_auth_language()
 
     def _sync_card(self, *_):
         self._card_rect.pos = self.card.pos
@@ -193,7 +358,6 @@ class AuthScreen(BoxLayout):
     def prepare(self, allow_back: bool = False):
         self.back_btn.opacity = 1.0 if allow_back else 0.0
         self.back_btn.disabled = not allow_back
-
     def _set_mode(self, mode: str):
         self._mode = mode
         is_reg = (mode == "register")
@@ -376,8 +540,11 @@ class HomeScreen(FloatLayout):
             active = tid == tab_id
             paint_bg(tbox, self.pal["acc_soft"] if active else self.pal["card"], radius=12)
             col = self.pal["acc"] if active else self.pal["mut"]
-            ic.icon.fg = col
-            ic.icon._redraw()
+            target_ic = getattr(ic, "icon", ic)
+            if hasattr(target_ic, "fg"):
+                target_ic.fg = col
+            if callable(getattr(target_ic, "_redraw", None)):
+                getattr(target_ic, '_redraw')() if callable(getattr(target_ic, '_redraw', None)) else None
             lb.color = col
 
         show_folders = tab_id == "chats"

@@ -244,19 +244,19 @@ class ChatScreen(FloatLayout):
     def _on_input_text(self, _inst, val):
         has_txt = bool(str(val or "").strip())
         if has_txt:
-            self.primary_btn.icon.kind = "send"
-            self.primary_btn.icon._redraw()
+            self.primary_btn.kind = "send"
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
         else:
-            self.primary_btn.icon.kind = self._media_mode
-            self.primary_btn.icon._redraw()
+            self.primary_btn.kind = self._media_mode
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
 
     def _toggle_media_mode(self):
         self._media_mode = "cam" if self._media_mode == "mic" else "mic"
-        self.mode_switch_btn.icon.kind = "mic" if self._media_mode == "cam" else "cam"
-        self.mode_switch_btn.icon._redraw()
+        self.mode_switch_btn.kind = "mic" if self._media_mode == "cam" else "cam"
+        (getattr(self.mode_switch_btn, '_redraw', None) or (lambda: None))()
         if not self.input.text.strip():
-            self.primary_btn.icon.kind = self._media_mode
-            self.primary_btn.icon._redraw()
+            self.primary_btn.kind = self._media_mode
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
 
     def _on_primary_action(self):
         txt = str(self.input.text or "").strip()
@@ -270,7 +270,7 @@ class ChatScreen(FloatLayout):
             self._open_circular_camera()
 
     def _handle_voice_toggle(self):
-        request_feature_permission("mic", getattr(self.app_ctrl, "store", None))
+        request_feature_permission("mic", getattr(getattr(self, "ctrl", None), "store", None))
         if not self._is_recording_voice:
             self._is_recording_voice = True
             self._voice_rec.start()
@@ -285,7 +285,7 @@ class ChatScreen(FloatLayout):
     def _open_circular_camera(self):
         if self._cam_overlay is not None:
             return
-        request_feature_permission("camera", getattr(self.app_ctrl, "store", None))
+        request_feature_permission("camera", getattr(getattr(self, "ctrl", None), "store", None))
         self._cam_overlay = CircularCameraOverlay(self.pal, on_finish=self._on_circular_cam_done)
         self.add_widget(self._cam_overlay)
         self._cam_overlay.start_recording()
@@ -298,7 +298,7 @@ class ChatScreen(FloatLayout):
             self._send_media_file(res["path"], msg_type="video_note", caption=f"رسالة مرئية ({res['duration']}ث)")
 
     def _toggle_internal_picker(self):
-        request_feature_permission("media", getattr(self.app_ctrl, "store", None))
+        request_feature_permission("media", getattr(getattr(self, "ctrl", None), "store", None))
         if self._picker is not None:
             self.root_col.remove_widget(self._picker)
             self._picker = None

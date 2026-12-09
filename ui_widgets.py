@@ -1,3 +1,15 @@
+
+def pick_font_for_string(s: str) -> str:
+    import os, kivy
+    txt = str(s or "")
+    has_ar = any("\u0600" <= c <= "\u06FF" for c in txt)
+    if has_ar:
+        for cand in ("assets/fonts/NotoNaskhArabic-Regular.ttf", "NotoNaskhArabic-Regular.ttf"):
+            if os.path.exists(cand):
+                return cand
+    lat = os.path.join(os.path.dirname(kivy.__file__), "data", "fonts", "DejaVuSans.ttf")
+    return lat if os.path.exists(lat) else "Roboto"
+
 # ~/fikrat_v2/ui_widgets.py
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.floatlayout import FloatLayout
@@ -230,6 +242,17 @@ class IconButton(ButtonBehavior, BoxLayout):
         self.add_widget(self.icon_widget)
         apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
 
+    @property
+    def _redraw(self, *_):
+        for fn_name in ('_draw', 'redraw', 'update_canvas'):
+            fn = getattr(self, fn_name, None)
+            if callable(fn):
+                return fn()
+
+    @property
+    def icon(self):
+        return self
+
     def on_press(self):
         if self.disabled:
             return
@@ -337,31 +360,22 @@ class MessageActionBar(BoxLayout):
 
 
 def enforce_arabic_fonts_tree(root_widget):
-    """يمر على جميع العناصر النصية ويضمن ربط أي نص عربي بالخط العربي الصحيح"""
+    """يمر على جميع العناصر النصية ويضبط الخط المناسب تلقائياً للعربية أو الإنجليزية"""
     if root_widget is None:
-        return 0
-    fixed = 0
+        return
     stack = [root_widget]
     while stack:
         w = stack.pop()
-        txt = getattr(w, "text", None)
-        if isinstance(txt, str) and txt.strip():
-            raw = getattr(w, "_raw_text", txt)
-            if any("\u0600" <= ch <= "\u06FF" or "\uFB50" <= ch <= "\uFEFF" for ch in txt + raw):
-                f_path = font_for_text(raw)
-                if getattr(w, "font_name", "") != f_path:
-                    w.font_name = f_path
-                    fixed += 1
-                if hasattr(w, "base_direction"):
-                    w.base_direction = "rtl"
+        for attr in ("text", "hint_text"):
+            val = getattr(w, attr, "")
+            if isinstance(val, str) and val.strip():
+                try:
+                    w.font_name = pick_font_for_string(val)
+                except Exception:
+                    pass
+                break
         for ch in getattr(w, "children", []):
             stack.append(ch)
-    return fixed
-
-
-
-# === التطوير العمراني والسيبراني ودرع الحماية الشامل لجميع الأزرار ===
-import traceback as _btn_tb
 
 def safe_ui_action(fn, label="زر"):
     """يغلف أي حدث زر بدرع حماية يمنع انهيار التطبيق عند حدوث أي استثناء"""
@@ -407,7 +421,7 @@ def apply_cyber_arch_style(btn, accent=(0.18, 0.78, 0.98, 1.0), radius=13):
                 width=0.85,
             )
         def _sync_cyber(*_):
-            if not hasattr(btn, "_cy_outer_line"):
+            if getattr(btn, "_cy_outer_line", None) is None or getattr(btn, "_cy_inner_line", None) is None:
                 return
             btn._cy_outer_line.rounded_rectangle = (btn.x, btn.y, max(1.0, btn.width), max(1.0, btn.height), r_px)
             btn._cy_inner_line.rounded_rectangle = (
@@ -417,11 +431,11 @@ def apply_cyber_arch_style(btn, accent=(0.18, 0.78, 0.98, 1.0), radius=13):
             )
         def _on_press_cyber(*_):
             btn.opacity = 0.80
-            if hasattr(btn, "_cy_outer_col"):
+            if getattr(btn, "_cy_outer_col", None) is not None:
                 btn._cy_outer_col.a = 0.95
         def _on_release_cyber(*_):
             btn.opacity = 1.0
-            if hasattr(btn, "_cy_outer_col"):
+            if getattr(btn, "_cy_outer_col", None) is not None:
                 btn._cy_outer_col.a = 0.55
         btn.bind(pos=_sync_cyber, size=_sync_cyber, on_press=_on_press_cyber, on_release=_on_release_cyber)
     except Exception:

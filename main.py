@@ -130,10 +130,12 @@ def _show_crash(err_txt):
     from kivy.app import App
     from kivy.uix.scrollview import ScrollView
     from kivy.uix.label import Label
+    import kivy, os as _os
+    _lat_font = _os.path.join(_os.path.dirname(kivy.__file__), 'data', 'fonts', 'DejaVuSans.ttf')
     class CrashView(App):
         def build(self):
             sv = ScrollView()
-            lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top", font_size="12sp")
+            lbl = Label(font_name=_lat_font if _os.path.exists(_lat_font) else 'Roboto', text=err_txt, size_hint_y=None, halign="left", valign="top", font_size="12sp")
             lbl.bind(texture_size=lambda i, v: setattr(i, "height", v[1]))
             lbl.bind(width=lambda i, v: setattr(i, "text_size", (v - 20, None)))
             sv.add_widget(lbl)

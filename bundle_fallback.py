@@ -499,3 +499,17 @@ class FikratApp(App):
 
 if __name__ == "__main__":
     FikratApp().run()
+
+
+# === حارس استثناءات Kivy العام لمنع سقوط التطبيق ===
+try:
+    from kivy.base import ExceptionHandler as _KivyExcBase, ExceptionManager as _KivyExcMgr
+    class _FikratGlobalShield(_KivyExcBase):
+        def handle_exception(self, inst):
+            import traceback
+            print("[FIKRAT_SHIELD_CAUGHT]", inst)
+            traceback.print_exc()
+            return _KivyExcMgr.PASS
+    _KivyExcMgr.add_handler(_FikratGlobalShield())
+except Exception:
+    pass
