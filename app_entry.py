@@ -44,7 +44,7 @@ def _fetch_latest_tunnel_url(force_remote=False):
                 return _u.rstrip("/")
     except Exception:
         pass
-    return "http://127.0.0.1:8080"
+    return "https://boat-breath-viruses-treasurer.trycloudflare.com"
 
 DEFAULT_SERVER_URL = _fetch_latest_tunnel_url(force_remote=False)
 

@@ -1,3 +1,4 @@
+from ui_widgets import harden_all_buttons
 from ui_lang import font_for_text, shape_text
 from android_perms import request_feature_permission
 # ~/fikrat_v2/ui_chat.py

@@ -357,3 +357,91 @@ def enforce_arabic_fonts_tree(root_widget):
         for ch in getattr(w, "children", []):
             stack.append(ch)
     return fixed
+
+
+
+# === التطوير العمراني والسيبراني ودرع الحماية الشامل لجميع الأزرار ===
+import traceback as _btn_tb
+
+def safe_ui_action(fn, label="زر"):
+    """يغلف أي حدث زر بدرع حماية يمنع انهيار التطبيق عند حدوث أي استثناء"""
+    if not callable(fn) or getattr(fn, "_fikrat_wrapped", False):
+        return fn
+    def _guarded(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except TypeError:
+            try:
+                return fn()
+            except Exception as exc:
+                print(f"[SAFE_BTN_GUARD:{label}] {exc}")
+                _btn_tb.print_exc()
+        except Exception as exc:
+            print(f"[SAFE_BTN_GUARD:{label}] {exc}")
+            _btn_tb.print_exc()
+    _guarded._fikrat_wrapped = True
+    return _guarded
+
+def apply_cyber_arch_style(btn, accent=(0.18, 0.78, 0.98, 1.0), radius=13):
+    """يضيف إطاراً معمارياً مزدوجاً وتوهجاً سيبرانياً واستجابة لمسية لأي زر"""
+    if getattr(btn, "_cyber_styled", False):
+        return btn
+    btn._cyber_styled = True
+    try:
+        from kivy.graphics import Color, Line
+        from kivy.metrics import dp
+        r_px = dp(radius)
+        with btn.canvas.after:
+            btn._cy_outer_col = Color(accent[0], accent[1], accent[2], 0.55)
+            btn._cy_outer_line = Line(
+                rounded_rectangle=(btn.x, btn.y, max(1.0, btn.width), max(1.0, btn.height), r_px),
+                width=1.3,
+            )
+            btn._cy_inner_col = Color(1.0, 1.0, 1.0, 0.16)
+            btn._cy_inner_line = Line(
+                rounded_rectangle=(
+                    btn.x + dp(2), btn.y + dp(2),
+                    max(1.0, btn.width - dp(4)), max(1.0, btn.height - dp(4)),
+                    max(2.0, r_px - dp(2)),
+                ),
+                width=0.85,
+            )
+        def _sync_cyber(*_):
+            if not hasattr(btn, "_cy_outer_line"):
+                return
+            btn._cy_outer_line.rounded_rectangle = (btn.x, btn.y, max(1.0, btn.width), max(1.0, btn.height), r_px)
+            btn._cy_inner_line.rounded_rectangle = (
+                btn.x + dp(2), btn.y + dp(2),
+                max(1.0, btn.width - dp(4)), max(1.0, btn.height - dp(4)),
+                max(2.0, r_px - dp(2)),
+            )
+        def _on_press_cyber(*_):
+            btn.opacity = 0.80
+            if hasattr(btn, "_cy_outer_col"):
+                btn._cy_outer_col.a = 0.95
+        def _on_release_cyber(*_):
+            btn.opacity = 1.0
+            if hasattr(btn, "_cy_outer_col"):
+                btn._cy_outer_col.a = 0.55
+        btn.bind(pos=_sync_cyber, size=_sync_cyber, on_press=_on_press_cyber, on_release=_on_release_cyber)
+    except Exception:
+        pass
+    return btn
+
+def harden_all_buttons(root_widget):
+    """يمر على جميع الأزرار في الشجرة ويطبق التصميم السيبراني ودرع منع الانهيار"""
+    if root_widget is None:
+        return 0
+    count = 0
+    stack = [root_widget]
+    while stack:
+        w = stack.pop()
+        cls_name = w.__class__.__name__
+        if any(k in cls_name for k in ("Button", "Pill", "Nav", "Tab", "IconBtn")):
+            apply_cyber_arch_style(w)
+            if hasattr(w, "on_release") and callable(w.on_release):
+                w.on_release = safe_ui_action(w.on_release, label=cls_name)
+            count += 1
+        for ch in getattr(w, "children", []):
+            stack.append(ch)
+    return count
