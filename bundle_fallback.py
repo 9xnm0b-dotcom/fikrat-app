@@ -71,9 +71,9 @@ from kivy.uix.floatlayout import FloatLayout
 from kivy.clock import Clock
 
 from ui_theme import ensure_bundled_fonts, get_palette, BASE_DIR
-from ui_lang import set_language, get_language, tr
+from ui_lang import register_global_arabic_default, set_language, get_language, tr
 from ui_icons import FikratSplash, export_logo_png
-from ui_widgets import TopPillBanner, paint_bg
+from ui_widgets import TopPillBanner, paint_bg, enforce_arabic_fonts_tree
 from local_store import LocalHybridStore
 from android_perms import request_notifications_once
 from ui_chat import ChatScreen
@@ -86,6 +86,7 @@ class FikratController:
         self.store = LocalHybridStore()
         request_notifications_once(self.store)
         self.is_dark = self.store.get_pref("theme", "dark") != "light"
+        register_global_arabic_default()
         set_language(self.store.get_pref("lang", "ar"))
         self.pal = get_palette(self.is_dark)
         self.server_url = self.store.get_pref("server_url", DEFAULT_SERVER_URL).rstrip("/")

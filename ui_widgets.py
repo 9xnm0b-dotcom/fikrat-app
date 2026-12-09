@@ -334,3 +334,26 @@ class MessageActionBar(BoxLayout):
         self.close()
         if m and self.on_action:
             self.on_action(m, act)
+
+
+def enforce_arabic_fonts_tree(root_widget):
+    """يمر على جميع العناصر النصية ويضمن ربط أي نص عربي بالخط العربي الصحيح"""
+    if root_widget is None:
+        return 0
+    fixed = 0
+    stack = [root_widget]
+    while stack:
+        w = stack.pop()
+        txt = getattr(w, "text", None)
+        if isinstance(txt, str) and txt.strip():
+            raw = getattr(w, "_raw_text", txt)
+            if any("\u0600" <= ch <= "\u06FF" or "\uFB50" <= ch <= "\uFEFF" for ch in txt + raw):
+                f_path = font_for_text(raw)
+                if getattr(w, "font_name", "") != f_path:
+                    w.font_name = f_path
+                    fixed += 1
+                if hasattr(w, "base_direction"):
+                    w.base_direction = "rtl"
+        for ch in getattr(w, "children", []):
+            stack.append(ch)
+    return fixed

@@ -1,3 +1,4 @@
+from ui_lang import font_for_text, shape_text
 from android_perms import request_feature_permission
 # ~/fikrat_v2/ui_chat.py
 import os
@@ -14,6 +15,7 @@ from kivy.clock import Clock
 
 from ui_lang import tr
 from ui_widgets import (
+    enforce_arabic_fonts_tree,
     paint_bg,
     FikratLabel,
     FikratInput,

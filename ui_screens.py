@@ -1,3 +1,4 @@
+from ui_lang import font_for_text, shape_text
 # ~/fikrat_v2/ui_screens.py
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.floatlayout import FloatLayout
@@ -8,6 +9,7 @@ from kivy.metrics import dp
 from ui_lang import tr, set_language, get_language
 from ui_icons import FikratLogoWidget
 from ui_widgets import (
+    enforce_arabic_fonts_tree,
     paint_bg,
     FikratLabel,
     FikratInput,
@@ -65,6 +67,7 @@ class _ArchFieldBox(BoxLayout):
 
         self.add_widget(self.frame)
 
+        enforce_arabic_fonts_tree(self)
     def _sync_canvas(self, *_):
         self._bg_rect.pos = self.frame.pos
         self._bg_rect.size = self.frame.size
@@ -353,9 +356,11 @@ class HomeScreen(FloatLayout):
             bottom.add_widget(tbox)
         self.main_col.add_widget(bottom)
 
+        enforce_arabic_fonts_tree(self)
     def refresh(self):
         self.select_tab(self._active_tab)
 
+        enforce_arabic_fonts_tree(self)
     def _select_folder(self, folder_id: str):
         self._active_folder = folder_id
         for fid, btn in self._folder_btns.items():
@@ -507,6 +512,7 @@ class ProfileScreen(BoxLayout):
         self.body.add_widget(BoxLayout())
         self.add_widget(self.body)
 
+        enforce_arabic_fonts_tree(self)
     def load_profile(self, prof: dict):
         self.name_lbl.set_raw(prof.get("display_name", ""), align="center")
         self.uname_lbl.set_raw(f"@{prof.get('username', '')}  |  UID: {prof.get('uid', 0)}", align="center")
@@ -545,6 +551,7 @@ class DeveloperScreen(BoxLayout):
         self.scroll.add_widget(self.grid)
         self.add_widget(self.scroll)
 
+        enforce_arabic_fonts_tree(self)
     def populate(self, data: dict):
         self.grid.clear_widgets()
         stats = data.get("stats") or {}

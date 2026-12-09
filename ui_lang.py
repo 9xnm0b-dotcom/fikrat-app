@@ -236,3 +236,15 @@ def sync_widget_typography(widget, raw_text: str = None, align: str = "auto", fo
             widget.base_direction = detect_text_direction(txt)
         except Exception:
             pass
+
+
+def register_global_arabic_default():
+    try:
+        from kivy.core.text import LabelBase
+        ar_font = font_for_text("ع")
+        if ar_font and os.path.isfile(ar_font) and "Roboto" not in os.path.basename(ar_font):
+            LabelBase.register(name="Roboto", fn_regular=ar_font, fn_bold=ar_font)
+            return ar_font
+    except Exception:
+        pass
+    return ""
