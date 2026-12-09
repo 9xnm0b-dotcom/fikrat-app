@@ -213,16 +213,21 @@ class PillButton(ButtonBehavior, BoxLayout):
 
 
 class IconButton(ButtonBehavior, BoxLayout):
-    """زر أيقونة سيبراني عمراني بإطار هندسي ثابت وآمن"""
-    def __init__(self, icon_name="arrow_back", size_dp=38, bg=(0.11, 0.15, 0.22, 0.92),
+    """زر أيقونة سيبراني عمراني متوافق مع kind و VectorIcon دون تسريب معاملات لـ Kivy"""
+    def __init__(self, kind=None, icon_name=None, size_dp=38, bg=(0.11, 0.15, 0.22, 0.92),
                  fg=(0.88, 0.94, 1.0, 1.0), border=(0.35, 0.65, 0.92, 0.42), radius=9, **kw):
-        super().__init__(orientation="horizontal", size_hint=(None, None), size=(dp(size_dp), dp(size_dp)), **kw)
+        icon_kind = kind or icon_name or "back"
+        for extra_k in ("kind", "icon_name", "size_dp", "bg", "fg", "border", "radius", "accent", "text_raw"):
+            kw.pop(extra_k, None)
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(size_dp), dp(size_dp)))
+        super().__init__(orientation="horizontal", padding=[dp(7), dp(7)], **kw)
         self._base_bg = _clamp_rgba(bg, (0.11, 0.15, 0.22, 0.92))
         self._base_fg = _clamp_rgba(fg, (0.88, 0.94, 1.0, 1.0))
         self._base_border = _clamp_rgba(border, (0.35, 0.65, 0.92, 0.42))
         self._radius = max(1.0, float(radius))
-        self.icon_lbl = FikratLabel(raw_text=icon_name, fg=self._base_fg, fs=max(12, int(size_dp * 0.42)), bold=True, align="center")
-        self.add_widget(self.icon_lbl)
+        self.icon_widget = VectorIcon(kind=icon_kind, fg=self._base_fg)
+        self.add_widget(self.icon_widget)
         apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
 
     def on_press(self):

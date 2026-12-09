@@ -2,7 +2,7 @@
 import os
 from PIL import Image, ImageDraw
 from ui_theme import BASE_DIR, AR_FONT, EN_FONT
-from ui_lang import has_arabic, shape_text
+from ui_lang import has_arabic, shape_text, font_for_text
 
 
 def export_logo_png(out_path: str = None, size: int = 512) -> str:
@@ -162,59 +162,125 @@ class VectorIcon(Widget):
                 Ellipse(pos=(cx - r * 0.26, cy - r * 0.26), size=(r * 0.52, r * 0.52))
 
 class FikratSplash(BoxLayout):
+    """شاشة تحميل هادئة وأنيقة: شعار متوهج بنعومة + كلمة فكرت متصلة + شريط ضوئي انسيابي"""
     def __init__(self, word="فكرت", on_done=None, **kw):
-        super().__init__(orientation="vertical", padding=[dp(24), dp(60)], spacing=dp(22), **kw)
+        from kivy.clock import Clock
+        from kivy.uix.label import Label
+        from kivy.uix.floatlayout import FloatLayout
+        from kivy.graphics import Color, RoundedRectangle, Ellipse, Line
+
+        super().__init__(orientation="vertical", padding=[dp(28), dp(48)], spacing=dp(16), **kw)
         self.word = str(word or "فكرت")
         self.on_done = on_done
         self._progress = 0.0
+        self._phase = 0.0
+        self._done_fired = False
 
-        self.add_widget(Widget())
-        self.logo = FikratLogoWidget(size_hint=(None, None), size=(dp(124), dp(124)), pos_hint={"center_x": 0.5})
-        self.add_widget(self.logo)
+        def _paint_bg(*_):
+            self.canvas.before.clear()
+            with self.canvas.before:
+                # خلفية ليلية عميقة مريحة للعين
+                Color(0.055, 0.075, 0.115, 1.0)
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[0])
+                # هالة ضوئية محيطية ناعمة جداً خلف الشعار
+                pulse = 0.045 + 0.025 * (0.5 + 0.5 * __import__("math").sin(self._phase))
+                cx, cy = self.center_x, self.center_y + dp(44)
+                r1 = min(self.width, self.height) * 0.42
+                r2 = min(self.width, self.height) * 0.26
+                Color(0.16, 0.56, 0.94, pulse)
+                Ellipse(pos=(cx - r1, cy - r1), size=(r1 * 2, r1 * 2))
+                Color(0.32, 0.78, 0.98, pulse * 1.15)
+                Ellipse(pos=(cx - r2, cy - r2), size=(r2 * 2, r2 * 2))
 
-        self.word_box = FloatLayout(size_hint=(None, None), size=(dp(190), dp(64)), pos_hint={"center_x": 0.5})
-        fn = AR_FONT if has_arabic(self.word) else EN_FONT
+        self._paint_bg = _paint_bg
+        self.bind(pos=_paint_bg, size=_paint_bg)
+
+        self.add_widget(Widget(size_hint_y=0.28))
+
+        # حاوية الشعار مع حلقة ضوئية هادئة
+        self.logo_wrap = FloatLayout(size_hint=(None, None), size=(dp(122), dp(122)), pos_hint={"center_x": 0.5})
+        self.logo = FikratLogoWidget(size_hint=(None, None), size=(dp(106), dp(106)), pos_hint={"center_x": 0.5, "center_y": 0.5})
+        self.logo_wrap.add_widget(self.logo)
+        self.add_widget(self.logo_wrap)
+
+        # كلمة "فكرت" مشكّلة ومتصلة بالخط العربي الصحيح
+        shaped_word = shape_text(self.word)
+        word_font = font_for_text(self.word)
         self.title_lbl = Label(
-            text=shape_text(self.word),
-            font_name=fn,
-            font_size=sp(36),
+            text=shaped_word,
+            font_name=word_font,
+            font_size=dp(34),
             bold=True,
-            color=(0.97, 0.99, 1.0, 1),
-            size_hint=(1, 1),
-            pos_hint={"center_x": 0.5, "center_y": 0.5},
+            color=(0.94, 0.97, 1.0, 1.0),
+            halign="center",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(52),
         )
-        self.word_box.add_widget(self.title_lbl)
-        self.add_widget(self.word_box)
-        self.add_widget(Widget())
+        self.title_lbl.bind(size=lambda w, s: setattr(w, "text_size", s))
+        self.add_widget(self.title_lbl)
 
-        self.word_box.bind(pos=self._draw_glow, size=self._draw_glow)
-        Clock.schedule_interval(self._animate_sweep, 1.0 / 60.0)
+        # وصف فرعي هادئ
+        sub_txt = shape_text("تواصل آمن وسريع")
+        self.sub_lbl = Label(
+            text=sub_txt,
+            font_name=font_for_text(sub_txt),
+            font_size=dp(13),
+            color=(0.62, 0.75, 0.90, 0.88),
+            halign="center",
+            valign="middle",
+            size_hint=(1, None),
+            height=dp(24),
+        )
+        self.sub_lbl.bind(size=lambda w, s: setattr(w, "text_size", s))
+        self.add_widget(self.sub_lbl)
 
-    def _draw_glow(self, *_):
-        self.word_box.canvas.before.clear()
-        bx, by = self.word_box.pos
-        bw, bh = self.word_box.size
-        if bw <= 4:
-            return
-        beam_w = bw * 0.48
-        start_x = bx + bw - beam_w * 0.65
-        end_x = bx - beam_w * 0.35
-        cur_x = start_x + (end_x - start_x) * self._progress
+        self.add_widget(Widget(size_hint_y=0.14))
 
-        with self.word_box.canvas.before:
-            Color(0.14, 0.22, 0.32, 0.45)
-            RoundedRectangle(pos=(bx, by + dp(6)), size=(bw, bh - dp(12)), radius=[dp(16)])
-            Color(0.18, 0.62, 0.96, 0.28)
-            RoundedRectangle(pos=(cur_x - dp(6), by + dp(4)), size=(beam_w + dp(12), bh - dp(8)), radius=[dp(18)])
-            Color(0.32, 0.76, 1.0, 0.52)
-            RoundedRectangle(pos=(cur_x + dp(6), by + dp(8)), size=(beam_w - dp(12), bh - dp(16)), radius=[dp(14)])
+        # شريط تحميل نحيف مع شعاع ضوئي انسيابي ناعم
+        self.bar_box = Widget(size_hint=(None, None), size=(dp(210), dp(6)), pos_hint={"center_x": 0.5})
 
-    def _animate_sweep(self, dt):
-        self._progress += dt * 1.15
-        if self._progress <= 1.0:
-            self._draw_glow()
-            return True
-        self._progress = 1.0
-        self._draw_glow()
-        Clock.schedule_once(lambda *_: self.on_done() if self.on_done else None, 0.30)
-        return False
+        def _draw_bar(*_):
+            self.bar_box.canvas.clear()
+            bx, by = self.bar_box.pos
+            bw, bh = self.bar_box.size
+            fill_w = max(dp(12), bw * min(1.0, max(0.04, self._progress)))
+            with self.bar_box.canvas:
+                # مسار القاعدة الداكن
+                Color(0.14, 0.20, 0.30, 0.85)
+                RoundedRectangle(pos=(bx, by), size=(bw, bh), radius=[bh / 2.0])
+                # شريط التقدم المضيء بلون سماوي هادئ
+                Color(0.24, 0.68, 0.98, 0.95)
+                RoundedRectangle(pos=(bx, by), size=(fill_w, bh), radius=[bh / 2.0])
+                # نقطة ضوء انسيابية ناعمة في مقدمة التحميل
+                glow_x = bx + fill_w - dp(10)
+                Color(0.78, 0.94, 1.0, 0.95)
+                RoundedRectangle(pos=(max(bx, glow_x), by), size=(min(dp(14), fill_w), bh), radius=[bh / 2.0])
+
+        self._draw_bar = _draw_bar
+        self.bar_box.bind(pos=_draw_bar, size=_draw_bar)
+        self.add_widget(self.bar_box)
+
+        self.add_widget(Widget(size_hint_y=0.22))
+
+        _paint_bg()
+        _draw_bar()
+        self._ev = Clock.schedule_interval(self._tick, 1.0 / 30.0)
+
+    def _tick(self, dt):
+        self._phase += float(dt or 0.033) * 3.2
+        self._progress = min(1.0, self._progress + float(dt or 0.033) * 0.72)
+        self._paint_bg()
+        self._draw_bar()
+        if self._progress >= 1.0 and not self._done_fired:
+            self._done_fired = True
+            try:
+                if getattr(self, "_ev", None) is not None:
+                    self._ev.cancel()
+            except Exception:
+                pass
+            if callable(self.on_done):
+                self.on_done()
+            return False
+        return True
+

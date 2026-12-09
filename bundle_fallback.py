@@ -75,6 +75,7 @@ from ui_lang import set_language, get_language, tr
 from ui_icons import FikratSplash, export_logo_png
 from ui_widgets import TopPillBanner, paint_bg
 from local_store import LocalHybridStore
+from android_perms import request_notifications_once
 from ui_chat import ChatScreen
 from ui_screens import AuthScreen, HomeScreen, SideMenuOverlay, ProfileScreen, DeveloperScreen
 
@@ -83,6 +84,7 @@ class FikratController:
     def __init__(self, root_layer: FloatLayout):
         self.root = root_layer
         self.store = LocalHybridStore()
+        request_notifications_once(self.store)
         self.is_dark = self.store.get_pref("theme", "dark") != "light"
         set_language(self.store.get_pref("lang", "ar"))
         self.pal = get_palette(self.is_dark)

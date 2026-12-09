@@ -1,3 +1,4 @@
+from android_perms import request_feature_permission
 # ~/fikrat_v2/ui_chat.py
 import os
 import json
@@ -266,6 +267,7 @@ class ChatScreen(FloatLayout):
             self._open_circular_camera()
 
     def _handle_voice_toggle(self):
+        request_feature_permission("mic", getattr(self.app_ctrl, "store", None))
         if not self._is_recording_voice:
             self._is_recording_voice = True
             self._voice_rec.start()
@@ -280,6 +282,7 @@ class ChatScreen(FloatLayout):
     def _open_circular_camera(self):
         if self._cam_overlay is not None:
             return
+        request_feature_permission("camera", getattr(self.app_ctrl, "store", None))
         self._cam_overlay = CircularCameraOverlay(self.pal, on_finish=self._on_circular_cam_done)
         self.add_widget(self._cam_overlay)
         self._cam_overlay.start_recording()
@@ -292,6 +295,7 @@ class ChatScreen(FloatLayout):
             self._send_media_file(res["path"], msg_type="video_note", caption=f"رسالة مرئية ({res['duration']}ث)")
 
     def _toggle_internal_picker(self):
+        request_feature_permission("media", getattr(self.app_ctrl, "store", None))
         if self._picker is not None:
             self.root_col.remove_widget(self._picker)
             self._picker = None

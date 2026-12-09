@@ -221,13 +221,14 @@ def font_for_text(text: str = "", *args, **kwargs) -> str:
     return os.path.join(kivy_fonts, "Roboto-Regular.ttf")
 
 
-def sync_widget_typography(widget, raw_text: str = None, align: str = "auto"):
+def sync_widget_typography(widget, raw_text: str = None, align: str = "auto", force_align: str = None, **kwargs):
     if widget is None:
         return
     txt = str(raw_text if raw_text is not None else getattr(widget, "text", "") or "")
     widget.font_name = font_for_text(txt)
-    if align in ("left", "right", "center", "justify"):
-        widget.halign = align
+    eff_align = force_align if force_align is not None else align
+    if eff_align in ("left", "right", "center", "justify"):
+        widget.halign = eff_align
     else:
         widget.halign = "right" if detect_text_direction(txt) == "rtl" else "left"
     if hasattr(widget, "base_direction"):

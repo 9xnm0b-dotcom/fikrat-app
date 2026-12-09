@@ -74,18 +74,7 @@ def _launch_direct():
         base = app_storage_path()
         try:
             from android.permissions import request_permissions, Permission
-            request_permissions([
-                Permission.CAMERA,
-                Permission.RECORD_AUDIO,
-                Permission.READ_CONTACTS,
-                Permission.WRITE_CONTACTS,
-                Permission.READ_EXTERNAL_STORAGE,
-                Permission.WRITE_EXTERNAL_STORAGE,
-                "android.permission.READ_MEDIA_IMAGES",
-                "android.permission.READ_MEDIA_VIDEO",
-                "android.permission.READ_MEDIA_AUDIO",
-                "android.permission.POST_NOTIFICATIONS",
-            ])
+            pass  # removed eager startup permissions
         except Exception:
             print('[main.py] handled error')
 
