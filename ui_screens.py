@@ -168,7 +168,7 @@ class AuthScreen(BoxLayout):
         self.fields_box.bind(minimum_height=self.fields_box.setter("height"))
 
         self.dname_box = _ArchFieldBox("الاسم الكامل", "مثال: حيدر فكرت", self.pal, password=False)
-        self.uname_box = _ArchFieldBox("اسم المستخدم (@username)", "أدخل اليوزر هنا...", self.pal, password=False)
+        self.uname_box = _ArchFieldBox("اسم المستخدم", "أدخل اسم المستخدم هنا...", self.pal, password=False)
         self.pass_box = _ArchFieldBox("كلمة المرور", "••••••••", self.pal, password=True)
         self.pass2_box = _ArchFieldBox("تأكيد كلمة المرور", "أعد كتابة كلمة المرور", self.pal, password=True)
 
@@ -280,7 +280,7 @@ class SideMenuOverlay(FloatLayout):
         theme_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.toggle_theme()))
         drawer.add_widget(theme_btn)
 
-        lang_btn = PillButton(text_raw=f"{tr('language')}: {'English' if get_language() == 'ar' else 'العربية'}", bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=14, size_hint_y=None, height=dp(42))
+        lang_btn = PillButton(text_raw=f"{'تبديل اللغة إلى الإنجليزية' if get_language() == 'ar' else 'Switch to Arabic'}", bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=14, size_hint_y=None, height=dp(42))
         lang_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.toggle_language()))
         drawer.add_widget(lang_btn)
 
@@ -461,7 +461,7 @@ class HomeScreen(FloatLayout):
 
         srv_box = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(116), padding=[dp(12), dp(10)], spacing=dp(8))
         paint_bg(srv_box, self.pal["card"], radius=14, border_rgba=self.pal["border"])
-        srv_box.add_widget(FikratLabel(raw_text="عنوان الاتصال بالخادم أو النفق (4G / Wi-Fi)", fg=self.pal["txt"], fs=13, bold=True))
+        srv_box.add_widget(FikratLabel(raw_text="عنوان الاتصال بالخادم أو النفق", fg=self.pal["txt"], fs=13, bold=True))
         srv_in = FikratInput(hint_raw="https://...", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(42))
         srv_in.text = self.ctrl.server_url
         save_srv = PillButton(text_raw="حفظ وتحديث الاتصال", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=12, size_hint_y=None, height=dp(34))
@@ -474,11 +474,11 @@ class HomeScreen(FloatLayout):
         t_btn.bind(on_release=lambda *_: self.ctrl.toggle_theme())
         self.content_list.add_widget(t_btn)
 
-        l_btn = PillButton(text_raw=f"{tr('language')}: {'English' if get_language() == 'ar' else 'العربية'}", bg=self.pal["card"], fg=self.pal["txt"], fs=14, radius=14, size_hint_y=None, height=dp(48))
+        l_btn = PillButton(text_raw=f"{'تبديل اللغة إلى الإنجليزية' if get_language() == 'ar' else 'Switch to Arabic'}", bg=self.pal["card"], fg=self.pal["txt"], fs=14, radius=14, size_hint_y=None, height=dp(48))
         l_btn.bind(on_release=lambda *_: self.ctrl.toggle_language())
         self.content_list.add_widget(l_btn)
 
-        p_btn = PillButton(text_raw=f"فتح البروفايل (@{me.get('username', '')})", bg=self.pal["card"], fg=self.pal["acc"], fs=14, radius=14, size_hint_y=None, height=dp(48))
+        p_btn = PillButton(text_raw=f"فتح الملف الشخصي", bg=self.pal["card"], fg=self.pal["acc"], fs=14, radius=14, size_hint_y=None, height=dp(48))
         p_btn.bind(on_release=lambda *_: self.ctrl.open_profile(me.get("username", "")))
         self.content_list.add_widget(p_btn)
 
@@ -527,7 +527,7 @@ class ProfileScreen(BoxLayout):
 
 
 class DeveloperScreen(BoxLayout):
-    """لوحة تحكم ورقابة المطور اللامحدودة (UID = 1)"""
+    """لوحة تحكم ورقابة المطور (الحساب الرئيسي 1)"""
     def __init__(self, app_ctrl, **kw):
         super().__init__(orientation="vertical", **kw)
         self.ctrl = app_ctrl
