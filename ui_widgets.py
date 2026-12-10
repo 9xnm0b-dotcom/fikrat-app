@@ -1,14 +1,8 @@
 
 def pick_font_for_string(s: str) -> str:
-    import os, kivy
-    txt = str(s or "")
-    has_ar = any("\u0600" <= c <= "\u06FF" for c in txt)
-    if has_ar:
-        for cand in ("assets/fonts/NotoNaskhArabic-Regular.ttf", "NotoNaskhArabic-Regular.ttf"):
-            if os.path.exists(cand):
-                return cand
-    lat = os.path.join(os.path.dirname(kivy.__file__), "data", "fonts", "DejaVuSans.ttf")
-    return lat if os.path.exists(lat) else "Roboto"
+    """Use the same verified bundled-font resolver as all other widgets."""
+    from ui_lang import font_for_text
+    return font_for_text(str(s or ""))
 
 # ~/fikrat_v2/ui_widgets.py
 from kivy.uix.boxlayout import BoxLayout
@@ -366,13 +360,14 @@ def enforce_arabic_fonts_tree(root_widget):
     stack = [root_widget]
     while stack:
         w = stack.pop()
+        raw_text = getattr(w, "_raw_text", None)
         for attr in ("text", "hint_text"):
-            val = getattr(w, attr, "")
+            val = raw_text if raw_text else getattr(w, attr, "")
             if isinstance(val, str) and val.strip():
                 try:
                     w.font_name = pick_font_for_string(val)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    print(f"[ui_widgets] font assignment warning: {exc}")
                 break
         for ch in getattr(w, "children", []):
             stack.append(ch)
@@ -452,7 +447,10 @@ def harden_all_buttons(root_widget):
         w = stack.pop()
         cls_name = w.__class__.__name__
         if any(k in cls_name for k in ("Button", "Pill", "Nav", "Tab", "IconBtn")):
-            apply_cyber_arch_style(w)
+            # Preserve each button's own visual design; global neon frames caused
+            # stacked borders and inconsistent button sizing across screens.
+            if getattr(w, "_fikrat_allow_cyber_style", False):
+                apply_cyber_arch_style(w)
             if hasattr(w, "on_release") and callable(w.on_release):
                 w.on_release = safe_ui_action(w.on_release, label=cls_name)
             count += 1

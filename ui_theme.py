@@ -30,7 +30,7 @@ def _resolve_persistent_dir():
 PERSISTENT_DIR = _resolve_persistent_dir()
 FONTS_DIR = os.path.join(PERSISTENT_DIR, "assets", "fonts")
 os.makedirs(FONTS_DIR, exist_ok=True)
-for _fname in ("fikrat_ar.ttf", "fikrat_en.ttf"):
+for _fname in ("fikrat_ar.ttf", "fikrat_en.ttf", "fikrat_universal.ttf"):
     _dst = os.path.join(FONTS_DIR, _fname)
     if not os.path.exists(_dst) or os.path.getsize(_dst) < 1000:
         for _cand_dir in (
@@ -44,9 +44,11 @@ for _fname in ("fikrat_ar.ttf", "fikrat_en.ttf"):
                 break
 AR_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_ar.ttf")
 EN_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_en.ttf")
+UNIVERSAL_FONT_PATH = os.path.join(FONTS_DIR, "fikrat_universal.ttf")
 
 AR_FONT = "FikratAR"
 EN_FONT = "FikratEN"
+UNIVERSAL_FONT = "FikratUniversal"
 
 
 def _ttf_supports_codepoints(ttf_path: str, required_cps: list) -> bool:
@@ -97,6 +99,7 @@ def ensure_bundled_fonts() -> dict:
     os.makedirs(FONTS_DIR, exist_ok=True)
     ar_probe = [0x0627, 0x0628, 0x0641, 0x0643, 0x0631, 0x062A]
     en_probe = [0x0041, 0x0046, 0x0061, 0x007A, 0x0030, 0x0039]
+    universal_probe = ar_probe + en_probe + [0xFE8D, 0xFE91]
 
     ar_candidates = [
         "/system/fonts/NotoNaskhArabic-Regular.ttf",
@@ -122,8 +125,9 @@ def ensure_bundled_fonts() -> dict:
                 _safe_copy_file(cand, EN_FONT_PATH)
                 break
 
-    ar_ok = os.path.isfile(AR_FONT_PATH)
-    en_ok = os.path.isfile(EN_FONT_PATH)
+    ar_ok = os.path.isfile(AR_FONT_PATH) and _ttf_supports_codepoints(AR_FONT_PATH, ar_probe)
+    en_ok = os.path.isfile(EN_FONT_PATH) and _ttf_supports_codepoints(EN_FONT_PATH, en_probe)
+    universal_ok = os.path.isfile(UNIVERSAL_FONT_PATH) and _ttf_supports_codepoints(UNIVERSAL_FONT_PATH, universal_probe)
 
     try:
         from kivy.core.text import LabelBase
@@ -131,10 +135,17 @@ def ensure_bundled_fonts() -> dict:
             LabelBase.register(name=AR_FONT, fn_regular=AR_FONT_PATH, fn_bold=AR_FONT_PATH, fn_italic=AR_FONT_PATH, fn_bolditalic=AR_FONT_PATH)
         if en_ok:
             LabelBase.register(name=EN_FONT, fn_regular=EN_FONT_PATH, fn_bold=EN_FONT_PATH, fn_italic=EN_FONT_PATH, fn_bolditalic=EN_FONT_PATH)
+        if universal_ok:
+            LabelBase.register(name=UNIVERSAL_FONT, fn_regular=UNIVERSAL_FONT_PATH, fn_bold=UNIVERSAL_FONT_PATH, fn_italic=UNIVERSAL_FONT_PATH, fn_bolditalic=UNIVERSAL_FONT_PATH)
     except Exception:
         print('[ui_theme.py] handled error')
 
-    return {"ar_font_verified": ar_ok, "en_font_verified": en_ok}
+    return {"ar_font_verified": ar_ok, "en_font_verified": en_ok, "universal_font_verified": universal_ok}
+
+
+def ensure_fonts() -> dict:
+    """Backward-compatible public alias used by ui_lang.font_for_text."""
+    return ensure_bundled_fonts()
 
 
 PALETTES = {

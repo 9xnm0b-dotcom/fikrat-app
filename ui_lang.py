@@ -12,7 +12,7 @@ try:
 except Exception:
     bidi_get_display = None
 
-_ARABIC_CHAR_RE = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿ]")
+_ARABIC_CHAR_RE = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-ﻼ]")
 _DIACRITICS_RE = re.compile(r"[ً-ٰٟۖ-ۭ]")
 _LATIN_NUM_RE = re.compile(r"^[A-Za-z0-9_.\-+:/@#]+$")
 
@@ -199,26 +199,33 @@ def base_dir(text: str = "", lang_code: str = None) -> str:
 
 
 def font_for_text(text: str = "", *args, **kwargs) -> str:
+    """Use one verified font with Arabic, Latin, digits and shaped Arabic glyphs."""
     import kivy
     kivy_fonts = os.path.join(os.path.dirname(kivy.__file__), "data", "fonts")
     try:
         import ui_theme
-        ui_theme.ensure_fonts()
-        ar_p = getattr(ui_theme, "AR_FONT_PATH", "")
+        status = ui_theme.ensure_bundled_fonts()
+        universal = getattr(ui_theme, "UNIVERSAL_FONT_PATH", "")
+        if status.get("universal_font_verified") and os.path.isfile(universal):
+            return universal
+        # Fall back to the script-specific bundled fonts if the merged font is absent.
+        if has_arabic(text):
+            ar_p = getattr(ui_theme, "AR_FONT_PATH", "")
+            if status.get("ar_font_verified") and os.path.isfile(ar_p):
+                return ar_p
         en_p = getattr(ui_theme, "EN_FONT_PATH", "")
-        if has_arabic(text) or is_rtl_lang():
-            for cand in (ar_p, "/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/NotoSansArabic-Regular.ttf", en_p):
-                if cand and os.path.isfile(cand) and os.path.getsize(cand) > 1000:
-                    return cand
-        for cand in (en_p, ar_p, "/system/fonts/Roboto-Regular.ttf", os.path.join(kivy_fonts, "DejaVuSans.ttf")):
-            if cand and os.path.isfile(cand) and os.path.getsize(cand) > 1000:
+        if status.get("en_font_verified") and os.path.isfile(en_p):
+            return en_p
+    except Exception as exc:
+        print(f"[ui_lang] bundled font selection warning: {exc}")
+    if has_arabic(text):
+        for cand in ("/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/NotoSansArabic-Regular.ttf"):
+            if os.path.isfile(cand) and os.path.getsize(cand) > 1000:
                 return cand
-    except Exception:
-        pass
-    for cand in ("/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/Roboto-Regular.ttf", os.path.join(kivy_fonts, "DejaVuSans.ttf"), os.path.join(kivy_fonts, "Roboto-Regular.ttf")):
+    for cand in (os.path.join(kivy_fonts, "DejaVuSans.ttf"), os.path.join(kivy_fonts, "Roboto-Regular.ttf")):
         if os.path.isfile(cand) and os.path.getsize(cand) > 1000:
             return cand
-    return os.path.join(kivy_fonts, "Roboto-Regular.ttf")
+    return "Roboto"
 
 
 def sync_widget_typography(widget, raw_text: str = None, align: str = "auto", force_align: str = None, **kwargs):
