@@ -29,7 +29,7 @@ from media_engine import VoiceRecorder, InternalMediaPicker, CircularCameraOverl
 
 
 class ChatScreen(FloatLayout):
-    """غرفة المحادثة المتكاملة (60% تليجرام + 40% واتساب)"""
+    """غرفة المحادثة المتكاملة ضمن هوية فِكْرَت"""
 
     def __init__(self, app_ctrl, **kw):
         super().__init__(**kw)
@@ -52,7 +52,7 @@ class ChatScreen(FloatLayout):
         self.add_widget(self.root_col)
 
         # 1. الشريط العلوي
-        self.top_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), padding=[dp(8), dp(6)], spacing=dp(8))
+        self.top_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(62), padding=[dp(10), dp(8)], spacing=dp(10))
         paint_bg(self.top_bar, self.pal["top"])
         back_btn = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
         back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
@@ -73,7 +73,7 @@ class ChatScreen(FloatLayout):
 
         # 2. منطقة الرسائل
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
-        self.msg_list = GridLayout(cols=1, size_hint_y=None, padding=[dp(10), dp(10)], spacing=dp(8))
+        self.msg_list = GridLayout(cols=1, size_hint_y=None, padding=[dp(12), dp(12)], spacing=dp(10))
         self.msg_list.bind(minimum_height=self.msg_list.setter("height"))
         self.scroll.add_widget(self.msg_list)
         self.root_col.add_widget(self.scroll)
@@ -98,7 +98,7 @@ class ChatScreen(FloatLayout):
         self.root_col.add_widget(self.ord_drawer)
 
         # 6. مستطيل الإرسال السفلي (مشبك داخلي + حقل الكتابة + زر / للأورد + صوت/فيديو دائري/إرسال)
-        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), padding=[dp(8), dp(6)], spacing=dp(6))
+        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(64), padding=[dp(10), dp(8)], spacing=dp(8))
         paint_bg(self.composer, self.pal["top"])
 
         self.attach_btn = IconButton(kind="attach", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=42, radius=21)
@@ -172,7 +172,7 @@ class ChatScreen(FloatLayout):
             is_me = int(m.get("sender_uid", 0)) == my_uid
             row = BoxLayout(orientation="horizontal", size_hint_y=None, padding=[dp(4), dp(2)])
             bubble_bg = self.pal["bubble_me"] if is_me else self.pal["bubble_peer"]
-            bubble = ClickBox(orientation="vertical", bg=bubble_bg, radius=16, size_hint_x=0.80, padding=[dp(12), dp(8)], spacing=dp(4))
+            bubble = ClickBox(orientation="vertical", bg=bubble_bg, radius=18, size_hint_x=0.82, padding=[dp(14), dp(10)], spacing=dp(5))
             bubble.bind(on_release=lambda _, msg=m: self.action_bar.open_for(msg))
 
             if m.get("forwarded_from"):

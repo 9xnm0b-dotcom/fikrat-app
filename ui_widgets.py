@@ -75,7 +75,7 @@ class FikratInput(TextInput):
             background_color=bg,
             foreground_color=fg,
             hint_text_color=mut,
-            cursor_color=(0.18, 0.62, 0.96, 1),
+            cursor_color=(0.20, 0.68, 0.78, 1),
             padding=[dp(14), dp(11)],
             **kw,
         )
@@ -113,53 +113,29 @@ def _clamp_rgba(c, default=(0.14, 0.56, 0.92, 0.95)):
     return (r, g, b, a)
 
 
-def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=10, line_w=1.1):
-    """تنقيح سيبراني عمراني: ربط لمرة واحدة بدون تسرب مستمعين، وحساب أبعاد آمن ضد الصغر"""
-    from kivy.graphics import Color, RoundedRectangle, Line
-    from kivy.metrics import dp
-
+def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=10, line_w=0.8):
+    """Apply a restrained, accessible rounded surface used by Fikrat controls."""
     if hasattr(widget, "background_normal"):
         widget.background_normal = ""
         widget.background_down = ""
         widget.background_color = (0, 0, 0, 0)
 
-    widget._cyber_fill = _clamp_rgba(fill_rgba, (0.12, 0.16, 0.24, 0.94))
-    widget._cyber_border = _clamp_rgba(border_rgba, (0.40, 0.74, 0.98, 0.55))
-    widget._cyber_accent = _clamp_rgba(accent_rgba) if accent_rgba else None
+    widget._cyber_fill = _clamp_rgba(fill_rgba, (0.12, 0.16, 0.24, 1))
+    widget._cyber_border = _clamp_rgba(border_rgba, (0.35, 0.42, 0.50, 0.35))
     widget._cyber_radius = max(1.0, float(radius))
-    widget._cyber_lw = max(0.6, float(line_w))
+    widget._cyber_lw = max(0.5, float(line_w))
 
     def _redraw(*_):
         widget.canvas.before.clear()
         x, y = float(widget.x), float(widget.y)
         w, h = max(float(widget.width), 2.0), max(float(widget.height), 2.0)
-        r = dp(widget._cyber_radius)
-        lw = dp(widget._cyber_lw)
-
-        eff_fill = widget._cyber_fill
-        eff_border = widget._cyber_border
-        eff_accent = widget._cyber_accent
-
-        if getattr(widget, "disabled", False):
-            eff_fill = (eff_fill[0] * 0.5, eff_fill[1] * 0.5, eff_fill[2] * 0.5, max(0.30, eff_fill[3] * 0.6))
-            eff_border = (eff_border[0] * 0.55, eff_border[1] * 0.55, eff_border[2] * 0.55, 0.40)
-            eff_accent = None
-
-        inner_w = max(w - lw, 2.0)
-        inner_h = max(h - lw, 2.0)
-        inner_r = max(min(r - lw * 0.5, inner_w * 0.45, inner_h * 0.45), 1.0)
-
+        r = min(dp(widget._cyber_radius), w * 0.5, h * 0.5)
         with widget.canvas.before:
-            Color(*eff_fill)
-            RoundedRectangle(pos=(x, y), size=(w, h), radius=[min(r, w * 0.5, h * 0.5)])
-            Color(*eff_border)
-            Line(rounded_rectangle=(x + lw * 0.5, y + lw * 0.5, inner_w, inner_h, inner_r), width=lw)
-            if eff_accent and w >= dp(24):
-                Color(*eff_accent)
-                tick_w = min(w * 0.28, dp(34))
-                tick_x = x + (w - tick_w) * 0.5
-                tick_y = y + min(dp(2.2), h * 0.15)
-                Line(points=[tick_x, tick_y, tick_x + tick_w, tick_y], width=dp(1.25))
+            Color(*widget._cyber_fill)
+            RoundedRectangle(pos=(x, y), size=(w, h), radius=[r])
+            if widget._cyber_border[3] > 0:
+                Color(*widget._cyber_border)
+                Line(rounded_rectangle=(x, y, w, h, r), width=dp(widget._cyber_lw))
 
     widget._cyber_redraw = _redraw
     if not getattr(widget, "_cyber_bound", False):
@@ -171,9 +147,9 @@ def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=1
 
 class PillButton(ButtonBehavior, BoxLayout):
     """زر سيبراني عمراني موحد بهندسة حدود دقيقة واستجابة لمسية مستقرة"""
-    def __init__(self, text_raw="", bg=(0.14, 0.56, 0.92, 0.96), fg=(0.97, 0.99, 1.0, 1.0),
-                 fs=13, bold=True, radius=10, border=(0.45, 0.80, 1.0, 0.55),
-                 accent=(0.62, 0.90, 1.0, 0.85), **kw):
+    def __init__(self, text_raw="", bg=(0.075, 0.48, 0.59, 1), fg=(0.97, 0.99, 1.0, 1.0),
+                 fs=13, bold=True, radius=12, border=(0, 0, 0, 0),
+                 accent=None, **kw):
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(44))
         super().__init__(orientation="horizontal", padding=[dp(14), dp(7)], **kw)
@@ -204,24 +180,20 @@ class PillButton(ButtonBehavior, BoxLayout):
     def on_press(self):
         if self.disabled:
             return
-        press_bg = (
-            min(self._base_bg[0] * 1.18, 1.0),
-            min(self._base_bg[1] * 1.18, 1.0),
-            min(self._base_bg[2] * 1.18, 1.0),
-            self._base_bg[3],
-        )
-        apply_cyber_frame(self, press_bg, (0.85, 0.96, 1.0, 0.90), self._base_accent, radius=self._radius)
+        self.opacity = 0.84
         return super().on_press()
 
     def on_release(self):
-        apply_cyber_frame(self, self._base_bg, self._base_border, self._base_accent, radius=self._radius)
+        self.opacity = 1.0
+        self.opacity = 1.0
+        apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
         return super().on_release()
 
 
 class IconButton(ButtonBehavior, BoxLayout):
-    """زر أيقونة سيبراني عمراني متوافق مع kind و VectorIcon دون تسريب معاملات لـ Kivy"""
-    def __init__(self, kind=None, icon_name=None, size_dp=38, bg=(0.11, 0.15, 0.22, 0.92),
-                 fg=(0.88, 0.94, 1.0, 1.0), border=(0.35, 0.65, 0.92, 0.42), radius=9, **kw):
+    """زر أيقونة بسيط ومتوافق مع kind و VectorIcon دون تسريب معاملات لـ Kivy"""
+    def __init__(self, kind=None, icon_name=None, size_dp=38, bg=(0, 0, 0, 0),
+                 fg=(0.20, 0.28, 0.36, 1.0), border=(0, 0, 0, 0), radius=12, **kw):
         icon_kind = kind or icon_name or "back"
         for extra_k in ("kind", "icon_name", "size_dp", "bg", "fg", "border", "radius", "accent", "text_raw"):
             kw.pop(extra_k, None)
@@ -250,10 +222,11 @@ class IconButton(ButtonBehavior, BoxLayout):
     def on_press(self):
         if self.disabled:
             return
-        apply_cyber_frame(self, (0.18, 0.45, 0.78, 0.95), (0.75, 0.92, 1.0, 0.85), None, radius=self._radius)
+        self.opacity = 0.78
         return super().on_press()
 
     def on_release(self):
+        self.opacity = 1.0
         apply_cyber_frame(self, self._base_bg, self._base_border, None, radius=self._radius)
         return super().on_release()
 
@@ -391,51 +364,21 @@ def safe_ui_action(fn, label="زر"):
     _guarded._fikrat_wrapped = True
     return _guarded
 
-def apply_cyber_arch_style(btn, accent=(0.18, 0.78, 0.98, 1.0), radius=13):
-    """يضيف إطاراً معمارياً مزدوجاً وتوهجاً سيبرانياً واستجابة لمسية لأي زر"""
-    if getattr(btn, "_cyber_styled", False):
+def apply_cyber_arch_style(btn, accent=(0.20, 0.68, 0.78, 1.0), radius=13):
+    """Compatibility shim: retain callers without adding decorative neon frames."""
+    if getattr(btn, "_fikrat_touch_style", False):
         return btn
-    btn._cyber_styled = True
+    btn._fikrat_touch_style = True
     try:
-        from kivy.graphics import Color, Line
-        from kivy.metrics import dp
-        r_px = dp(radius)
-        with btn.canvas.after:
-            btn._cy_outer_col = Color(accent[0], accent[1], accent[2], 0.55)
-            btn._cy_outer_line = Line(
-                rounded_rectangle=(btn.x, btn.y, max(1.0, btn.width), max(1.0, btn.height), r_px),
-                width=1.3,
-            )
-            btn._cy_inner_col = Color(1.0, 1.0, 1.0, 0.16)
-            btn._cy_inner_line = Line(
-                rounded_rectangle=(
-                    btn.x + dp(2), btn.y + dp(2),
-                    max(1.0, btn.width - dp(4)), max(1.0, btn.height - dp(4)),
-                    max(2.0, r_px - dp(2)),
-                ),
-                width=0.85,
-            )
-        def _sync_cyber(*_):
-            if getattr(btn, "_cy_outer_line", None) is None or getattr(btn, "_cy_inner_line", None) is None:
-                return
-            btn._cy_outer_line.rounded_rectangle = (btn.x, btn.y, max(1.0, btn.width), max(1.0, btn.height), r_px)
-            btn._cy_inner_line.rounded_rectangle = (
-                btn.x + dp(2), btn.y + dp(2),
-                max(1.0, btn.width - dp(4)), max(1.0, btn.height - dp(4)),
-                max(2.0, r_px - dp(2)),
-            )
-        def _on_press_cyber(*_):
-            btn.opacity = 0.80
-            if getattr(btn, "_cy_outer_col", None) is not None:
-                btn._cy_outer_col.a = 0.95
-        def _on_release_cyber(*_):
+        def _down(*_):
+            btn.opacity = 0.82
+        def _up(*_):
             btn.opacity = 1.0
-            if getattr(btn, "_cy_outer_col", None) is not None:
-                btn._cy_outer_col.a = 0.55
-        btn.bind(pos=_sync_cyber, size=_sync_cyber, on_press=_on_press_cyber, on_release=_on_release_cyber)
+        btn.bind(on_press=_down, on_release=_up)
     except Exception:
         pass
     return btn
+
 
 def harden_all_buttons(root_widget):
     """يمر على جميع الأزرار في الشجرة ويطبق التصميم السيبراني ودرع منع الانهيار"""

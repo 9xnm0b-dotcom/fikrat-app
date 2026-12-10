@@ -104,6 +104,7 @@ from ui_widgets import (
     IconButton,
     PillButton,
     ClickBox,
+    apply_cyber_frame,
 )
 
 
@@ -197,7 +198,7 @@ def _style_all_screen_buttons(root_widget, pal):
         if isinstance(w, (ButtonBehavior, Button)):
             if not getattr(w, "_cyber_styled", False):
                 w._cyber_styled = True
-                apply_cyber_frame(w, (0.11, 0.15, 0.22, 0.92), border_c, accent_c, radius=9)
+                apply_cyber_frame(w, pal.get("pill", (0.12, 0.16, 0.21, 1)), pal.get("border", (0, 0, 0, 0)), radius=12)
 
 class AuthScreen(BoxLayout):
 
@@ -291,7 +292,7 @@ class AuthScreen(BoxLayout):
         card_wrap.bind(minimum_height=card_wrap.setter("height"))
         from ui_widgets import PillButton, apply_cyber_arch_style
         _top_lang_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38), padding=[dp(4), 0])
-        self.lang_btn = PillButton(text_raw=_AUTH_DICT[_get_current_lang(getattr(self, "ctrl", None))]["lang_btn"], bg=(0.12, 0.17, 0.25, 0.95), fg=(0.25, 0.82, 1.0, 1.0), fs=13, radius=12)
+        self.lang_btn = PillButton(text_raw=_AUTH_DICT[_get_current_lang(getattr(self, "ctrl", None))]["lang_btn"], bg=self.pal["pill"], fg=self.pal["acc"], fs=13, radius=12)
         apply_cyber_arch_style(self.lang_btn)
         self.lang_btn.bind(on_release=self.toggle_auth_language)
         _top_lang_bar.add_widget(self.lang_btn)
@@ -363,15 +364,15 @@ class AuthScreen(BoxLayout):
         is_reg = (mode == "register")
         if hasattr(self.tab_login, "set_cyber_style"):
             self.tab_login.set_cyber_style(
-                bg=self.pal["acc"] if not is_reg else (0.09, 0.12, 0.18, 0.65),
+                bg=self.pal["acc"] if not is_reg else self.pal["pill"],
                 fg=(1, 1, 1, 1) if not is_reg else self.pal["mut"],
-                border=self.pal.get("border", (0.35, 0.65, 0.92, 0.5)) if not is_reg else (0.25, 0.32, 0.42, 0.35),
+                border=self.pal.get("border", (0.35, 0.42, 0.50, 0.35)),
             )
         if hasattr(self.tab_reg, "set_cyber_style"):
             self.tab_reg.set_cyber_style(
-                bg=self.pal["acc"] if is_reg else (0.09, 0.12, 0.18, 0.65),
+                bg=self.pal["acc"] if is_reg else self.pal["pill"],
                 fg=(1, 1, 1, 1) if is_reg else self.pal["mut"],
-                border=self.pal.get("border", (0.35, 0.65, 0.92, 0.5)) if is_reg else (0.25, 0.32, 0.42, 0.35),
+                border=self.pal.get("border", (0.35, 0.42, 0.50, 0.35)),
             )
 
         self.fields_box.clear_widgets()
