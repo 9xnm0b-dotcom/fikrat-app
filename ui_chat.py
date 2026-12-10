@@ -97,29 +97,35 @@ class ChatScreen(FloatLayout):
         paint_bg(self.ord_drawer, self.pal["card"], radius=14, border_rgba=self.pal["acc"])
         self.root_col.add_widget(self.ord_drawer)
 
-        # 6. مستطيل الإرسال السفلي (مشبك داخلي + حقل الكتابة + زر / للأورد + صوت/فيديو دائري/إرسال)
-        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(60), padding=[dp(8), dp(6)], spacing=dp(6))
-        paint_bg(self.composer, self.pal["top"])
+                # 6. شريط الإدخال السفلي الكبسولي المطابق لنموذج فكرت
+        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(62), padding=[dp(10), dp(7)], spacing=dp(8))
+        paint_bg(self.composer, self.pal["card"], border_rgba=self.pal["border"])
 
-        self.attach_btn = IconButton(kind="attach", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=42, radius=21)
+        self.attach_btn = PillButton(text_raw="+", bg=self.pal["pill"], fg=self.pal["acc"], fs=22, radius=22, size_hint=(None, None), size=(dp(44), dp(44)))
         self.attach_btn.bind(on_release=lambda *_: self._toggle_internal_picker())
         self.composer.add_widget(self.attach_btn)
 
-        self.slash_btn = IconButton(kind="slash", fg=self.pal["acc"], bg=self.pal["pill"], size_dp=0, radius=21)
+        # الكبسولة الوسطى (حقل الكتابة + زر أوامر الأورد الداخلي + زر تبديل الصوت/الفيديو)
+        input_pill = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), padding=[dp(10), dp(2)], spacing=dp(4))
+        paint_bg(input_pill, self.pal["pill"], radius=22, border_rgba=self.pal["border"])
+
+        self.slash_btn = IconButton(kind="slash", fg=self.pal["acc"], bg=(0, 0, 0, 0), size_dp=0, radius=16)
         self.slash_btn.opacity = 0
         self.slash_btn.disabled = True
         self.slash_btn.bind(on_release=lambda *_: self._toggle_ord_commands())
-        self.composer.add_widget(self.slash_btn)
+        input_pill.add_widget(self.slash_btn)
 
-        self.input = FikratInput(hint_key="msg_hint", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"])
+        self.input = FikratInput(hint_key="msg_hint", bg=(0, 0, 0, 0), fg=self.pal["txt"], mut=self.pal["mut"])
         self.input.bind(text=self._on_input_text)
-        self.composer.add_widget(self.input)
+        input_pill.add_widget(self.input)
 
-        self.mode_switch_btn = IconButton(kind="cam", fg=self.pal["mut"], bg=self.pal["pill"], size_dp=38, radius=19)
+        self.mode_switch_btn = IconButton(kind="cam", fg=self.pal["mut"], bg=(0, 0, 0, 0), size_dp=34, radius=17)
         self.mode_switch_btn.bind(on_release=lambda *_: self._toggle_media_mode())
-        self.composer.add_widget(self.mode_switch_btn)
+        input_pill.add_widget(self.mode_switch_btn)
 
-        self.primary_btn = IconButton(kind="mic", fg=(1, 1, 1, 1), bg=self.pal["acc"], size_dp=44, radius=22)
+        self.composer.add_widget(input_pill)
+
+        self.primary_btn = IconButton(kind="mic", fg=(1, 1, 1, 1), bg=self.pal["acc"], size_dp=46, radius=23)
         self.primary_btn.bind(on_release=lambda *_: self._on_primary_action())
         self.composer.add_widget(self.primary_btn)
 
@@ -169,41 +175,24 @@ class ChatScreen(FloatLayout):
         my_uid = int(me.get("uid", 0))
         msgs = self.ctrl.store.get_messages(my_uid, self.chat_id, limit=80)
         self.msg_list.clear_widgets()
-        self.msg_list.spacing = dp(6)
+        self.msg_list.spacing = dp(8)
+
+        # شارة التاريخ الوسطى ("اليوم") كما في النموذج
+        if msgs:
+            day_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(30))
+            day_row.add_widget(BoxLayout())
+            day_pill = FikratLabel(raw_text=tr("today"), fg=self.pal["txt"], fs=11, bold=True, align="center", size_hint=(None, None), size=(dp(76), dp(24)))
+            paint_bg(day_pill, self.pal["pill"], radius=12, border_rgba=self.pal["border"])
+            day_row.add_widget(day_pill)
+            day_row.add_widget(BoxLayout())
+            self.msg_list.add_widget(day_row)
 
         for m in msgs:
             is_me = int(m.get("sender_uid", 0)) == my_uid
-            row = BoxLayout(orientation="horizontal", size_hint_y=None, padding=[dp(6), dp(1)])
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, padding=[dp(8), dp(1)])
             bubble_bg = self.pal["bubble_me"] if is_me else self.pal["bubble_peer"]
-            bubble = ClickBox(orientation="vertical", bg=(0, 0, 0, 0), radius=16, size_hint_x=0.78, padding=[dp(12), dp(8), dp(12), dp(6)], spacing=dp(4))
-            bubble.bind(on_release=lambda _, msg=m: self.action_bar.open_for(msg))
-
-            # رسم فقاعة بذيل حاد من جهة المرسل أو المستقبل (Telegram / WhatsApp Bubble Shape)
-            def _draw_tail_bubble(w_box, *_ , col=bubble_bg, mine=is_me):
-                w_box.canvas.before.clear()
-                r = dp(16)
-                tail = dp(4)
-                radii = [r, r, tail, r] if mine else [r, r, r, tail]
-                with w_box.canvas.before:
-                    Color(*col)
-                    RoundedRectangle(pos=w_box.pos, size=w_box.size, radius=radii)
-            bubble.bind(pos=_draw_tail_bubble, size=_draw_tail_bubble)
-            _draw_tail_bubble(bubble)
-
-            msg_h = 0.0
-            if m.get("forwarded_from"):
-                bubble.add_widget(FikratLabel(raw_text=f"محوّلة من @{m['forwarded_from']}", fg=self.pal["acc"], fs=11, size_hint_y=None, height=dp(18)))
-                msg_h += dp(20)
-
-            if m.get("quote_text") and m.get("msg_type") != "ord_reply":
-                qbox = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), padding=[dp(6), dp(3)], spacing=dp(6))
-                paint_bg(qbox, self.pal["acc_soft"], radius=8)
-                qbar = BoxLayout(size_hint_x=None, width=dp(3))
-                paint_bg(qbar, self.pal["acc"], radius=2)
-                qbox.add_widget(qbar)
-                qbox.add_widget(FikratLabel(raw_text=m["quote_text"][:65], fg=self.pal["txt"], fs=11))
-                bubble.add_widget(qbox)
-                msg_h += dp(32)
+            txt_col = self.pal.get("txt_me", (1, 1, 1, 1)) if is_me else self.pal["txt"]
+            sub_col = (0.88, 0.93, 1.0, 0.90) if is_me else self.pal["mut"]
 
             body_txt = m.get("text", "")
             mtype = m.get("msg_type", "text")
@@ -214,10 +203,48 @@ class ChatScreen(FloatLayout):
             elif mtype in ("image", "video", "file") and not body_txt:
                 body_txt = f"[{mtype.upper()}] {os.path.basename(m.get('media_path', ''))}"
 
-            lines_est = max(1, (len(body_txt) // 30) + body_txt.count("\n") + 1)
+            # حساب عرض ديناميكي للفقاعة حسب طول الرسالة (من 0.30 للكلمات القصيرة إلى 0.78 للطويلة)
+            max_line_len = max([len(ln) for ln in (body_txt or " ").splitlines()] + [6])
+            if m.get("quote_text") or m.get("forwarded_from") or mtype == "ord_reply":
+                b_ratio = 0.76
+            else:
+                b_ratio = min(0.78, max(0.30, 0.24 + (max_line_len * 0.016)))
+            spacer_ratio = max(0.22, 1.0 - b_ratio)
+
+            bubble = ClickBox(orientation="vertical", bg=(0, 0, 0, 0), radius=18, size_hint_x=b_ratio, padding=[dp(13), dp(8), dp(13), dp(6)], spacing=dp(4))
+            bubble.bind(on_release=lambda _, msg=m: self.action_bar.open_for(msg))
+
+            def _draw_tail_bubble(w_box, *_ , col=bubble_bg, mine=is_me):
+                w_box.canvas.before.clear()
+                r = dp(18)
+                tail = dp(4)
+                radii = [r, r, tail, r] if mine else [r, r, r, tail]
+                with w_box.canvas.before:
+                    Color(*col)
+                    RoundedRectangle(pos=w_box.pos, size=w_box.size, radius=radii)
+            bubble.bind(pos=_draw_tail_bubble, size=_draw_tail_bubble)
+            _draw_tail_bubble(bubble)
+
+            msg_h = 0.0
+            if m.get("forwarded_from"):
+                bubble.add_widget(FikratLabel(raw_text=f"محوّلة من @{m['forwarded_from']}", fg=sub_col, fs=11, size_hint_y=None, height=dp(18)))
+                msg_h += dp(20)
+
+            if m.get("quote_text") and m.get("msg_type") != "ord_reply":
+                qbox = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), padding=[dp(6), dp(3)], spacing=dp(6))
+                paint_bg(qbox, (1, 1, 1, 0.14) if is_me else self.pal["acc_soft"], radius=8)
+                qbar = BoxLayout(size_hint_x=None, width=dp(3))
+                paint_bg(qbar, (1, 1, 1, 0.9) if is_me else self.pal["acc"], radius=2)
+                qbox.add_widget(qbar)
+                qbox.add_widget(FikratLabel(raw_text=m["quote_text"][:65], fg=txt_col, fs=11))
+                bubble.add_widget(qbox)
+                msg_h += dp(32)
+
+            chars_per_line = max(14, int(b_ratio * 38))
+            lines_est = max(1, (len(body_txt) // chars_per_line) + len(body_txt.splitlines()) - 1 + 1)
             txt_h = dp(22 * lines_est)
             msg_h += txt_h
-            lbl = FikratLabel(raw_text=body_txt, fg=self.pal["txt"], fs=14, size_hint_y=None, height=txt_h)
+            lbl = FikratLabel(raw_text=body_txt, fg=txt_col, fs=14, size_hint_y=None, height=txt_h)
             bubble.add_widget(lbl)
 
             if mtype == "ord_reply" and m.get("quote_text"):
@@ -235,7 +262,6 @@ class ChatScreen(FloatLayout):
                 except Exception:
                     pass
 
-            # شريط الوقت + علامات الصح (✓ مرسلة / ✓✓ مقروءة) + التفاعلات أسفل الفقاعة
             rx_str = ""
             try:
                 rx = json.loads(m.get("reactions_json") or "{}")
@@ -252,21 +278,20 @@ class ChatScreen(FloatLayout):
 
             st = str(m.get("status") or "sent")
             ticks = ">>" if st == "read" else ">"
-            tick_col = self.pal.get("tg_blue", self.pal["acc"]) if (is_me and st == "read") else self.pal["mut"]
             footer_txt = f"{rx_str}  {t_str} {ticks}".strip() if is_me else f"{rx_str}  {t_str}".strip()
             if footer_txt:
-                bubble.add_widget(FikratLabel(raw_text=footer_txt, fg=tick_col, fs=10, align="left" if is_me else "right", size_hint_y=None, height=dp(16)))
+                bubble.add_widget(FikratLabel(raw_text=footer_txt, fg=sub_col, fs=10, align="left" if is_me else "right", size_hint_y=None, height=dp(16)))
                 msg_h += dp(18)
 
             bubble.height = msg_h + dp(16)
             row.height = bubble.height + dp(2)
 
             if is_me:
-                row.add_widget(BoxLayout(size_hint_x=0.22))
+                row.add_widget(BoxLayout(size_hint_x=spacer_ratio))
                 row.add_widget(bubble)
             else:
                 row.add_widget(bubble)
-                row.add_widget(BoxLayout(size_hint_x=0.22))
+                row.add_widget(BoxLayout(size_hint_x=spacer_ratio))
             self.msg_list.add_widget(row)
 
     def _on_input_text(self, _inst, val):
