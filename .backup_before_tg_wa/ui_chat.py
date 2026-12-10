@@ -1,0 +1,403 @@
+from ui_widgets import harden_all_buttons
+from ui_lang import font_for_text, shape_text
+from android_perms import request_feature_permission
+# ~/fikrat_v2/ui_chat.py
+import os
+import json
+import uuid
+import time
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.gridlayout import GridLayout
+from kivy.core.clipboard import Clipboard
+from kivy.metrics import dp
+from kivy.clock import Clock
+
+from ui_lang import tr
+from ui_widgets import (
+    enforce_arabic_fonts_tree,
+    paint_bg,
+    FikratLabel,
+    FikratInput,
+    IconButton,
+    PillButton,
+    ClickBox,
+    MessageActionBar,
+)
+from media_engine import VoiceRecorder, InternalMediaPicker, CircularCameraOverlay
+
+
+class ChatScreen(FloatLayout):
+    """غرفة المحادثة المتكاملة ضمن هوية فِكْرَت"""
+
+    def __init__(self, app_ctrl, **kw):
+        super().__init__(**kw)
+        self.ctrl = app_ctrl
+        self.pal = app_ctrl.pal
+        self.peer = {}
+        self.chat_id = ""
+        self._media_mode = "mic"  # mic | cam
+        self._voice_rec = VoiceRecorder()
+        self._is_recording_voice = False
+        self._reply_ctx = None
+        self._quote_ctx = ""
+        self._picker = None
+        self._cam_overlay = None
+        self._ord_cmds_bar = None
+        self._poll_ev = None
+
+        self.root_col = BoxLayout(orientation="vertical", size_hint=(1, 1))
+        paint_bg(self.root_col, self.pal["chat_bg"])
+        self.add_widget(self.root_col)
+
+        # 1. الشريط العلوي
+        self.top_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(62), padding=[dp(10), dp(8)], spacing=dp(10))
+        paint_bg(self.top_bar, self.pal["top"])
+        back_btn = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
+        back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
+        self.top_bar.add_widget(back_btn)
+
+        info_box = ClickBox(orientation="vertical", spacing=dp(2))
+        info_box.bind(on_release=lambda *_: self.ctrl.open_profile(self.peer.get("username", "")))
+        self.peer_name_lbl = FikratLabel(raw_text="", fg=(1, 1, 1, 1), fs=16, bold=True)
+        self.peer_sub_lbl = FikratLabel(raw_text="", fg=(0.82, 0.90, 0.98, 1), fs=12)
+        info_box.add_widget(self.peer_name_lbl)
+        info_box.add_widget(self.peer_sub_lbl)
+        self.top_bar.add_widget(info_box)
+
+        dots_btn = IconButton(kind="dots", fg=(1, 1, 1, 1), size_dp=40)
+        dots_btn.bind(on_release=lambda *_: self.ctrl.open_profile(self.peer.get("username", "")))
+        self.top_bar.add_widget(dots_btn)
+        self.root_col.add_widget(self.top_bar)
+
+        # 2. منطقة الرسائل
+        self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
+        self.msg_list = GridLayout(cols=1, size_hint_y=None, padding=[dp(12), dp(12)], spacing=dp(10))
+        self.msg_list.bind(minimum_height=self.msg_list.setter("height"))
+        self.scroll.add_widget(self.msg_list)
+        self.root_col.add_widget(self.scroll)
+
+        # 3. شريط إجراءات الرسالة (تفاعلات + نسخ/رد/اقتباس/تحويل/حذف)
+        self.action_bar = MessageActionBar(self.pal, on_react=self._on_react_msg, on_action=self._on_msg_action)
+        self.root_col.add_widget(self.action_bar)
+
+        # 4. شريط معاينة الرد/الاقتباس قبل الإرسال
+        self.reply_banner = BoxLayout(orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(12), dp(4)], spacing=dp(8))
+        paint_bg(self.reply_banner, self.pal["card"], radius=10, border_rgba=self.pal["acc"])
+        self.reply_lbl = FikratLabel(raw_text="", fg=self.pal["txt"], fs=12)
+        cancel_rep = PillButton(text_raw="X", bg=self.pal["pill"], fg=self.pal["danger"], fs=12, size_hint=(None, None), size=(dp(32), dp(28)))
+        cancel_rep.bind(on_release=lambda *_: self._clear_reply_ctx())
+        self.reply_banner.add_widget(self.reply_lbl)
+        self.reply_banner.add_widget(cancel_rep)
+        self.root_col.add_widget(self.reply_banner)
+
+        # 5. قائمة أوامر الأورد الديناميكية (مخفية افتراضياً وتظهر فقط في محادثات الأورد)
+        self.ord_drawer = BoxLayout(orientation="vertical", size_hint_y=None, height=0, opacity=0, padding=[dp(10), dp(6)], spacing=dp(4))
+        paint_bg(self.ord_drawer, self.pal["card"], radius=14, border_rgba=self.pal["acc"])
+        self.root_col.add_widget(self.ord_drawer)
+
+        # 6. مستطيل الإرسال السفلي (مشبك داخلي + حقل الكتابة + زر / للأورد + صوت/فيديو دائري/إرسال)
+        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(64), padding=[dp(10), dp(8)], spacing=dp(8))
+        paint_bg(self.composer, self.pal["top"])
+
+        self.attach_btn = IconButton(kind="attach", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=42, radius=21)
+        self.attach_btn.bind(on_release=lambda *_: self._toggle_internal_picker())
+        self.composer.add_widget(self.attach_btn)
+
+        self.slash_btn = IconButton(kind="slash", fg=self.pal["acc"], bg=self.pal["pill"], size_dp=0, radius=21)
+        self.slash_btn.opacity = 0
+        self.slash_btn.disabled = True
+        self.slash_btn.bind(on_release=lambda *_: self._toggle_ord_commands())
+        self.composer.add_widget(self.slash_btn)
+
+        self.input = FikratInput(hint_key="msg_hint", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"])
+        self.input.bind(text=self._on_input_text)
+        self.composer.add_widget(self.input)
+
+        self.mode_switch_btn = IconButton(kind="cam", fg=self.pal["mut"], bg=self.pal["pill"], size_dp=38, radius=19)
+        self.mode_switch_btn.bind(on_release=lambda *_: self._toggle_media_mode())
+        self.composer.add_widget(self.mode_switch_btn)
+
+        self.primary_btn = IconButton(kind="mic", fg=(1, 1, 1, 1), bg=self.pal["acc"], size_dp=44, radius=22)
+        self.primary_btn.bind(on_release=lambda *_: self._on_primary_action())
+        self.composer.add_widget(self.primary_btn)
+
+        self.root_col.add_widget(self.composer)
+
+    def open_chat(self, peer_info: dict):
+        self.peer = dict(peer_info or {})
+        me = self.ctrl.store.get_active_account()
+        my_uid = int(me.get("uid", 0))
+        p_uid = int(self.peer.get("peer_uid") or self.peer.get("uid") or 0)
+        a, b = sorted([my_uid, p_uid])
+        self.chat_id = self.peer.get("chat_id") or f"dm_{a}_{b}"
+
+        pname = self.peer.get("peer_name") or self.peer.get("display_name") or self.peer.get("username", "")
+        puname = self.peer.get("peer_username") or self.peer.get("username", "")
+        is_ord = int(self.peer.get("is_ord", 0)) == 1
+
+        self.peer_name_lbl.set_raw(pname)
+        self.peer_sub_lbl.set_raw(f"@{puname} | {'Ord' if is_ord else tr('online')}")
+
+        # إظهار زر / حصراً داخل محادثات الأوردات وإخفاؤه تماماً في المحادثات العادية
+        if is_ord:
+            self.slash_btn.size = (dp(42), dp(42))
+            self.slash_btn.opacity = 1.0
+            self.slash_btn.disabled = False
+        else:
+            self.slash_btn.size = (0, 0)
+            self.slash_btn.opacity = 0.0
+            self.slash_btn.disabled = True
+        self._close_ord_drawer()
+
+        self.render_local_messages()
+        self.ctrl.sync_chat_messages(puname, on_done=lambda *_: self.render_local_messages())
+        if self._poll_ev is not None:
+            self._poll_ev.cancel()
+        self._poll_ev = Clock.schedule_interval(lambda *_: self.ctrl.sync_chat_messages(puname, on_done=lambda *_: self.render_local_messages()), 3.5)
+
+    def on_leave(self):
+        if self._poll_ev is not None:
+            self._poll_ev.cancel()
+            self._poll_ev = None
+
+    def render_local_messages(self):
+        me = self.ctrl.store.get_active_account()
+        my_uid = int(me.get("uid", 0))
+        msgs = self.ctrl.store.get_messages(my_uid, self.chat_id, limit=80)
+        self.msg_list.clear_widgets()
+
+        for m in msgs:
+            is_me = int(m.get("sender_uid", 0)) == my_uid
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, padding=[dp(4), dp(2)])
+            bubble_bg = self.pal["bubble_me"] if is_me else self.pal["bubble_peer"]
+            bubble = ClickBox(orientation="vertical", bg=bubble_bg, radius=18, size_hint_x=0.82, padding=[dp(14), dp(10)], spacing=dp(5))
+            bubble.bind(on_release=lambda _, msg=m: self.action_bar.open_for(msg))
+
+            if m.get("forwarded_from"):
+                bubble.add_widget(FikratLabel(raw_text=f"محوّلة من @{m['forwarded_from']}", fg=self.pal["acc"], fs=11, size_hint_y=None, height=dp(18)))
+
+            if m.get("quote_text") and m.get("msg_type") != "ord_reply":
+                qbox = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(26), padding=[dp(8), dp(2)])
+                paint_bg(qbox, self.pal["acc_soft"], radius=8)
+                qbox.add_widget(FikratLabel(raw_text=m["quote_text"][:70], fg=self.pal["txt"], fs=11))
+                bubble.add_widget(qbox)
+
+            body_txt = m.get("text", "")
+            mtype = m.get("msg_type", "text")
+            if mtype == "voice":
+                body_txt = f"[رسالة صوتية] {os.path.basename(m.get('media_path', ''))}"
+            elif mtype == "video_note":
+                body_txt = f"[رسالة مرئية دائرية] {os.path.basename(m.get('media_path', ''))}"
+            elif mtype in ("image", "video", "file") and not body_txt:
+                body_txt = f"[{mtype.upper()}] {os.path.basename(m.get('media_path', ''))}"
+
+            lines_est = max(1, (len(body_txt) // 32) + body_txt.count("\n") + 1)
+            msg_h = dp(24 * lines_est)
+            lbl = FikratLabel(raw_text=body_txt, fg=self.pal["txt"], fs=14, size_hint_y=None, height=msg_h)
+            bubble.add_widget(lbl)
+
+            # أزرار الأورد التفاعلية أسفل رد الأورد
+            if mtype == "ord_reply" and m.get("quote_text"):
+                try:
+                    meta = json.loads(m["quote_text"])
+                    btns = meta.get("buttons") or []
+                    if btns:
+                        brow = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(6))
+                        for bcmd in btns[:3]:
+                            pb = PillButton(text_raw=str(bcmd), bg=self.pal["pill"], fg=self.pal["acc"], fs=11, radius=10)
+                            pb.bind(on_release=lambda _, c=str(bcmd): self._send_text(c))
+                            brow.add_widget(pb)
+                        bubble.add_widget(brow)
+                        msg_h += dp(36)
+                except Exception:
+                    print('[ui_chat] caught non-fatal error')
+
+            # التفاعلات وعلامة الحالة
+            rx_str = ""
+            try:
+                rx = json.loads(m.get("reactions_json") or "{}")
+                if rx:
+                    rx_str = " ".join(set(rx.values()))
+            except Exception:
+                print('[ui_chat] caught non-fatal error')
+            ticks = "" if m.get("status") in ("delivered", "read") else ""
+            meta_line = f"{rx_str}   {ticks}" if is_me else rx_str
+            if meta_line.strip():
+                bubble.add_widget(FikratLabel(raw_text=meta_line.strip(), fg=self.pal["mut"], fs=11, align="left" if is_me else "right", size_hint_y=None, height=dp(18)))
+                msg_h += dp(20)
+
+            bubble.height = msg_h + dp(20)
+            row.height = bubble.height + dp(4)
+
+            if is_me:
+                row.add_widget(BoxLayout(size_hint_x=0.20))
+                row.add_widget(bubble)
+            else:
+                row.add_widget(bubble)
+                row.add_widget(BoxLayout(size_hint_x=0.20))
+            self.msg_list.add_widget(row)
+
+        Clock.schedule_once(lambda *_: setattr(self.scroll, "scroll_y", 0), 0.05)
+
+    def _on_input_text(self, _inst, val):
+        has_txt = bool(str(val or "").strip())
+        if has_txt:
+            self.primary_btn.kind = "send"
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
+        else:
+            self.primary_btn.kind = self._media_mode
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
+
+    def _toggle_media_mode(self):
+        self._media_mode = "cam" if self._media_mode == "mic" else "mic"
+        self.mode_switch_btn.kind = "mic" if self._media_mode == "cam" else "cam"
+        (getattr(self.mode_switch_btn, '_redraw', None) or (lambda: None))()
+        if not self.input.text.strip():
+            self.primary_btn.kind = self._media_mode
+            getattr(self.primary_btn.icon, '_redraw')() if callable(getattr(self.primary_btn.icon, '_redraw', None)) else None
+
+    def _on_primary_action(self):
+        txt = str(self.input.text or "").strip()
+        if txt:
+            self.input.text = ""
+            self._send_text(txt)
+            return
+        if self._media_mode == "mic":
+            self._handle_voice_toggle()
+        else:
+            self._open_circular_camera()
+
+    def _handle_voice_toggle(self):
+        request_feature_permission("mic", getattr(getattr(self, "ctrl", None), "store", None))
+        if not self._is_recording_voice:
+            self._is_recording_voice = True
+            self._voice_rec.start()
+            self.ctrl.banner.notify(tr("recording"), duration=10.0)
+        else:
+            self._is_recording_voice = False
+            res = self._voice_rec.stop(cancel=False)
+            self.ctrl.banner.dismiss()
+            if res.get("ok"):
+                self._send_media_file(res["path"], msg_type="voice", caption=f"رسالة صوتية ({res['duration']}ث)")
+
+    def _open_circular_camera(self):
+        if self._cam_overlay is not None:
+            return
+        request_feature_permission("camera", getattr(getattr(self, "ctrl", None), "store", None))
+        self._cam_overlay = CircularCameraOverlay(self.pal, on_finish=self._on_circular_cam_done)
+        self.add_widget(self._cam_overlay)
+        self._cam_overlay.start_recording()
+
+    def _on_circular_cam_done(self, res: dict):
+        if self._cam_overlay is not None:
+            self.remove_widget(self._cam_overlay)
+            self._cam_overlay = None
+        if res.get("ok"):
+            self._send_media_file(res["path"], msg_type="video_note", caption=f"رسالة مرئية ({res['duration']}ث)")
+
+    def _toggle_internal_picker(self):
+        request_feature_permission("media", getattr(getattr(self, "ctrl", None), "store", None))
+        if self._picker is not None:
+            self.root_col.remove_widget(self._picker)
+            self._picker = None
+            return
+        self._picker = InternalMediaPicker(
+            self.pal,
+            on_pick=self._on_internal_file_picked,
+            on_close=self._toggle_internal_picker,
+        )
+        self.root_col.add_widget(self._picker)
+
+    def _on_internal_file_picked(self, item: dict):
+        self._toggle_internal_picker()
+        self._send_media_file(item["path"], msg_type=item["kind"], caption=item["name"])
+
+    def _toggle_ord_commands(self):
+        if self.ord_drawer.height > 0:
+            self._close_ord_drawer()
+            return
+        puname = self.peer.get("peer_username") or self.peer.get("username", "")
+        self.ctrl.fetch_ord_commands(puname, on_loaded=self._show_ord_commands)
+
+    def _show_ord_commands(self, cmds: list):
+        self.ord_drawer.clear_widgets()
+        for cmd, desc in cmds[:8]:
+            row = ClickBox(bg=self.pal["pill"], radius=10, orientation="horizontal", size_hint_y=None, height=dp(36), padding=[dp(10), dp(4)])
+            row.add_widget(FikratLabel(raw_text=f"{cmd}  -  {desc}", fg=self.pal["txt"], fs=12))
+            row.bind(on_release=lambda _, c=cmd: self._pick_ord_command(c))
+            self.ord_drawer.add_widget(row)
+        self.ord_drawer.height = dp(40 * min(8, max(1, len(cmds))) + 12)
+        self.ord_drawer.opacity = 1.0
+
+    def _pick_ord_command(self, cmd: str):
+        self._close_ord_drawer()
+        if cmd in ("/start", "/help", "/myords"):
+            self._send_text(cmd)
+        else:
+            self.input.text = cmd + " "
+            self.input.focus = True
+
+    def _close_ord_drawer(self):
+        self.ord_drawer.height = 0
+        self.ord_drawer.opacity = 0.0
+
+    def _set_reply_ctx(self, msg: dict, is_quote: bool = False):
+        self._reply_ctx = msg.get("client_msg_id", "")
+        self._quote_ctx = f"{'اقتباس' if is_quote else 'رد'}: {msg.get('text', '')[:60]}"
+        self.reply_lbl.set_raw(self._quote_ctx)
+        self.reply_banner.height = dp(36)
+        self.reply_banner.opacity = 1.0
+
+    def _clear_reply_ctx(self):
+        self._reply_ctx = None
+        self._quote_ctx = ""
+        self.reply_banner.height = 0
+        self.reply_banner.opacity = 0.0
+
+    def _on_react_msg(self, msg: dict, rx_key: str):
+        me = self.ctrl.store.get_active_account()
+        cmid = msg.get("client_msg_id", "")
+        self.ctrl.store.update_reaction(cmid, me.get("username", ""), rx_key)
+        self.render_local_messages()
+        self.ctrl.send_reaction_remote(cmid, rx_key)
+
+    def _on_msg_action(self, msg: dict, act: str):
+        if act == "copy":
+            Clipboard.copy(msg.get("text", ""))
+            self.ctrl.banner.notify("تم النسخ إلى الحافظة")
+        elif act == "reply":
+            self._set_reply_ctx(msg, is_quote=False)
+        elif act == "quote":
+            self._set_reply_ctx(msg, is_quote=True)
+        elif act == "forward":
+            self.ctrl.pending_forward = msg
+            self.ctrl.banner.notify("اختر محادثة لتحويل الرسالة إليها")
+            self.ctrl.go_home()
+        elif act == "delete":
+            self.ctrl.banner.notify("تم إخفاء الرسالة محلياً")
+
+    def _send_text(self, text: str):
+        puname = self.peer.get("peer_username") or self.peer.get("username", "")
+        self.ctrl.send_chat_message(
+            peer_username=puname,
+            text=text,
+            msg_type="text",
+            reply_to_id=self._reply_ctx or "",
+            quote_text=self._quote_ctx or "",
+            on_updated=lambda *_: self.render_local_messages(),
+        )
+        self._clear_reply_ctx()
+        self.render_local_messages()
+
+    def _send_media_file(self, path: str, msg_type: str = "file", caption: str = ""):
+        puname = self.peer.get("peer_username") or self.peer.get("username", "")
+        self.ctrl.send_chat_message(
+            peer_username=puname,
+            text=caption,
+            msg_type=msg_type,
+            media_path=path,
+            on_updated=lambda *_: self.render_local_messages(),
+        )
+        self.render_local_messages()

@@ -113,37 +113,32 @@ def _clamp_rgba(c, default=(0.14, 0.56, 0.92, 0.95)):
     return (r, g, b, a)
 
 
-def apply_cyber_frame(widget, fill_rgba, border_rgba, accent_rgba=None, radius=10, line_w=0.8):
-    """Apply a restrained, accessible rounded surface used by Fikrat controls."""
+def apply_cyber_frame(widget, fill_rgba=(0.09, 0.13, 0.17, 1.0), border_rgba=None, accent_rgba=None, radius=14, lw=1.0):
+    """رسم سطح مسطح ناعم مطابق لتصميم تيليجرام وواتساب بدون أطر مزدوجة"""
+    from kivy.graphics import Color, RoundedRectangle, Line
+    from kivy.metrics import dp
     if hasattr(widget, "background_normal"):
         widget.background_normal = ""
         widget.background_down = ""
         widget.background_color = (0, 0, 0, 0)
-
-    widget._cyber_fill = _clamp_rgba(fill_rgba, (0.12, 0.16, 0.24, 1))
-    widget._cyber_border = _clamp_rgba(border_rgba, (0.35, 0.42, 0.50, 0.35))
-    widget._cyber_radius = max(1.0, float(radius))
-    widget._cyber_lw = max(0.5, float(line_w))
-
-    def _redraw(*_):
+    widget._flat_fill = fill_rgba
+    widget._flat_border = border_rgba
+    widget._flat_radius = radius
+    if getattr(widget, "_flat_bound", False):
+        return
+    widget._flat_bound = True
+    def _redraw_flat(*_):
         widget.canvas.before.clear()
-        x, y = float(widget.x), float(widget.y)
-        w, h = max(float(widget.width), 2.0), max(float(widget.height), 2.0)
-        r = min(dp(widget._cyber_radius), w * 0.5, h * 0.5)
+        w, h = max(1.0, float(widget.width)), max(1.0, float(widget.height))
+        r = min(dp(widget._flat_radius), w / 2.0, h / 2.0)
         with widget.canvas.before:
-            Color(*widget._cyber_fill)
-            RoundedRectangle(pos=(x, y), size=(w, h), radius=[r])
-            if widget._cyber_border[3] > 0:
-                Color(*widget._cyber_border)
-                Line(rounded_rectangle=(x, y, w, h, r), width=dp(widget._cyber_lw))
-
-    widget._cyber_redraw = _redraw
-    if not getattr(widget, "_cyber_bound", False):
-        widget._cyber_bound = True
-        widget.bind(pos=_redraw, size=_redraw, disabled=_redraw)
-    _redraw()
-    return widget
-
+            Color(*widget._flat_fill)
+            RoundedRectangle(pos=widget.pos, size=(w, h), radius=[r, r, r, r])
+            if widget._flat_border:
+                Color(*widget._flat_border)
+                Line(rounded_rectangle=(widget.x, widget.y, w, h, r), width=0.8)
+    widget.bind(pos=_redraw_flat, size=_redraw_flat)
+    _redraw_flat()
 
 class PillButton(ButtonBehavior, BoxLayout):
     """زر سيبراني عمراني موحد بهندسة حدود دقيقة واستجابة لمسية مستقرة"""
@@ -364,21 +359,16 @@ def safe_ui_action(fn, label="زر"):
     _guarded._fikrat_wrapped = True
     return _guarded
 
-def apply_cyber_arch_style(btn, accent=(0.20, 0.68, 0.78, 1.0), radius=13):
-    """Compatibility shim: retain callers without adding decorative neon frames."""
-    if getattr(btn, "_fikrat_touch_style", False):
-        return btn
-    btn._fikrat_touch_style = True
-    try:
-        def _down(*_):
-            btn.opacity = 0.82
-        def _up(*_):
-            btn.opacity = 1.0
-        btn.bind(on_press=_down, on_release=_up)
-    except Exception:
-        pass
-    return btn
-
+def apply_cyber_arch_style(btn, accent=(0.173, 0.647, 0.878, 1.0), radius=18):
+    """تأثير ضغط انسيابي ناعم (Ripple/Press) مطابق لأزرار تيليجرام وواتساب"""
+    if btn is None or getattr(btn, "_tg_wa_styled", False):
+        return
+    btn._tg_wa_styled = True
+    def _on_down(*_):
+        btn.opacity = 0.82
+    def _on_up(*_):
+        btn.opacity = 1.0
+    btn.bind(on_press=_on_down, on_release=_on_up)
 
 def harden_all_buttons(root_widget):
     """يمر على جميع الأزرار في الشجرة ويطبق التصميم السيبراني ودرع منع الانهيار"""

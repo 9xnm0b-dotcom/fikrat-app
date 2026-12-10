@@ -200,6 +200,45 @@ def _style_all_screen_buttons(root_widget, pal):
                 w._cyber_styled = True
                 apply_cyber_frame(w, pal.get("pill", (0.12, 0.16, 0.21, 1)), pal.get("border", (0, 0, 0, 0)), radius=12)
 
+
+def _avatar_color_for(name: str):
+    palette = [
+        (0.89, 0.35, 0.36, 1.0),  # مرجاني تيليجرام
+        (0.95, 0.56, 0.21, 1.0),  # برتقالي دافئ
+        (0.56, 0.42, 0.85, 1.0),  # بنفسجي ناعم
+        (0.20, 0.67, 0.38, 1.0),  # أخضر زمردي
+        (0.16, 0.63, 0.85, 1.0),  # أزرق سماوي
+        (0.85, 0.33, 0.60, 1.0),  # وردي تيليجرام
+    ]
+    s = sum(ord(c) for c in str(name or "F"))
+    return palette[s % len(palette)]
+
+def _make_tg_avatar(name: str, pal: dict, size_dp: float = 50.0, show_online: bool = False):
+    from kivy.uix.floatlayout import FloatLayout
+    from kivy.graphics import Color, Ellipse
+    from kivy.metrics import dp
+    from ui_widgets import FikratLabel
+    sz = dp(size_dp)
+    box = FloatLayout(size_hint=(None, None), size=(sz, sz))
+    bg_col = _avatar_color_for(name)
+    def _draw_av(*_):
+        box.canvas.before.clear()
+        with box.canvas.before:
+            Color(*bg_col)
+            Ellipse(pos=box.pos, size=box.size)
+            if show_online:
+                dot = dp(12)
+                Color(*pal.get("card", (0.09, 0.13, 0.17, 1.0)))
+                Ellipse(pos=(box.right - dot - dp(1), box.y + dp(1)), size=(dot + dp(2), dot + dp(2)))
+                Color(*pal.get("online", (0.20, 0.78, 0.40, 1.0)))
+                Ellipse(pos=(box.right - dot, box.y + dp(2)), size=(dot, dot))
+    box.bind(pos=_draw_av, size=_draw_av)
+    _draw_av()
+    initial = (str(name or "?").strip()[:1] or "?").upper()
+    lbl = FikratLabel(raw_text=initial, fg=(1, 1, 1, 1), fs=int(size_dp * 0.38), bold=True, align="center", size_hint=(1, 1), pos_hint={"center_x": 0.5, "center_y": 0.5})
+    box.add_widget(lbl)
+    return box
+
 class AuthScreen(BoxLayout):
 
     def toggle_auth_language(self, *_):
@@ -466,6 +505,13 @@ class HomeScreen(FloatLayout):
         self.main_col = BoxLayout(orientation="vertical", size_hint=(1, 1))
         paint_bg(self.main_col, self.pal["bg"])
         self.add_widget(self.main_col)
+        from kivy.uix.floatlayout import FloatLayout
+        _fab_layer = FloatLayout(size_hint=(1, 1))
+        self._fab_btn = IconButton(kind="chat", fg=(1, 1, 1, 1), bg=self.pal["acc"], size_dp=54, radius=27)
+        self._fab_btn.pos_hint = {"right": 0.95, "y": 0.115}
+        self._fab_btn.bind(on_release=lambda *_: self.select_tab("contacts"))
+        _fab_layer.add_widget(self._fab_btn)
+        self.add_widget(_fab_layer)
 
         # 1. الشريط العلوي (قائمة الثلاث خطوط + العنوان + حقل البحث)
         top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), padding=[dp(8), dp(6)], spacing=dp(8))
@@ -539,7 +585,7 @@ class HomeScreen(FloatLayout):
         self._active_tab = tab_id
         for tid, (tbox, ic, lb) in self._tab_items.items():
             active = tid == tab_id
-            paint_bg(tbox, self.pal["acc_soft"] if active else self.pal["card"], radius=12)
+            paint_bg(tbox, self.pal["card"], radius=0)
             col = self.pal["acc"] if active else self.pal["mut"]
             target_ic = getattr(ic, "icon", ic)
             if hasattr(target_ic, "fg"):
@@ -569,23 +615,62 @@ class HomeScreen(FloatLayout):
             self.ctrl.search_remote_users(q, on_results=self._render_contact_items)
 
     def _render_chats(self, query: str = ""):
+        import datetime
+        from kivy.uix.boxlayout import BoxLayout
+        from kivy.uix.widget import Widget
+        from kivy.graphics import Color, Rectangle, Ellipse
+        from kivy.metrics import dp
+        self.content_list.spacing = 0
+        self.content_list.padding = [0, 0]
         self.content_list.clear_widgets()
         me = self.ctrl.store.get_active_account()
         my_uid = int(me.get("uid", 0))
         q = query or str(self.search_in.text or "").strip()
         chats = self.ctrl.store.get_chats(my_uid, folder=self._active_folder, query=q)
         if not chats:
-            self.content_list.add_widget(FikratLabel(raw_text="لا توجد محادثات في هذا المجلد حالياً", fg=self.pal["mut"], fs=14, align="center", size_hint_y=None, height=dp(60)))
+            self.content_list.add_widget(FikratLabel(raw_text="لا توجد محادثات في هذا المجلد حالياً", fg=self.pal["mut"], fs=14, align="center", size_hint_y=None, height=dp(80)))
             return
-        for ch in chats:
-            card = ClickBox(bg=self.pal["card"], radius=14, border=self.pal["border"], orientation="vertical", size_hint_y=None, height=dp(66), padding=[dp(14), dp(8)], spacing=dp(4))
-            title = f"{ch.get('peer_name', '')}  (@{ch.get('peer_username', '')})"
-            if int(ch.get("is_ord", 0)) == 1:
-                title += "  [ORD]"
-            card.add_widget(FikratLabel(raw_text=title, fg=self.pal["txt"], fs=15, bold=True))
-            card.add_widget(FikratLabel(raw_text=ch.get("last_msg", ""), fg=self.pal["mut"], fs=12))
-            card.bind(on_release=lambda _, item=ch: self.ctrl.open_chat(item))
-            self.content_list.add_widget(card)
+        for idx, ch in enumerate(chats):
+            row = ClickBox(bg=self.pal["bg"], radius=0, orientation="horizontal", size_hint_y=None, height=dp(72), padding=[dp(14), dp(10)], spacing=dp(12))
+            pname = str(ch.get("peer_name") or ch.get("peer_username") or "مستخدم")
+            av = _make_tg_avatar(pname, self.pal, size_dp=50, show_online=(idx == 0))
+            row.add_widget(av)
+
+            mid_col = BoxLayout(orientation="vertical", spacing=dp(4), padding=[0, dp(2)])
+            title_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(24), spacing=dp(6))
+            title_txt = pname + ("  [ORD]" if int(ch.get("is_ord", 0)) == 1 else "")
+            title_row.add_widget(FikratLabel(raw_text=title_txt, fg=self.pal["txt"], fs=15, bold=True))
+
+            ts_raw = ch.get("updated_at") or ch.get("last_ts") or 0
+            try:
+                ts_f = float(ts_raw)
+                time_str = datetime.datetime.fromtimestamp(ts_f).strftime("%I:%M %p") if ts_f > 100000 else ""
+            except Exception:
+                time_str = ""
+            unread = int(ch.get("unread_count") or 0)
+            time_col = self.pal["acc"] if unread > 0 else self.pal["mut"]
+            title_row.add_widget(FikratLabel(raw_text=time_str, fg=time_col, fs=11, align="left", size_hint_x=None, width=dp(62)))
+            mid_col.add_widget(title_row)
+
+            sub_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(22), spacing=dp(6))
+            preview = str(ch.get("last_msg") or "ابدأ المحادثة الآن...").replace("\n", " ")
+            sub_row.add_widget(FikratLabel(raw_text=preview, fg=self.pal["mut"], fs=13))
+            if unread > 0:
+                badge = FikratLabel(raw_text=str(unread), fg=(1, 1, 1, 1), fs=11, bold=True, align="center", size_hint=(None, None), size=(dp(22), dp(22)))
+                paint_bg(badge, self.pal["acc"], radius=11)
+                sub_row.add_widget(badge)
+            mid_col.add_widget(sub_row)
+
+            row.add_widget(mid_col)
+            row.bind(on_release=lambda _, item=ch: self.ctrl.open_chat(item))
+            self.content_list.add_widget(row)
+
+            # خط فصل شعري رفيع أسفل كل صف محادثة مثل تيليجرام وواتساب
+            sep_wrap = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(1), padding=[dp(76), 0, 0, 0])
+            sep_line = Widget(size_hint_y=None, height=dp(0.7))
+            paint_bg(sep_line, self.pal["border"], radius=0)
+            sep_wrap.add_widget(sep_line)
+            self.content_list.add_widget(sep_wrap)
 
     def _render_contacts(self):
         self.content_list.clear_widgets()
