@@ -1,3 +1,4 @@
+from kivy.uix.widget import Widget
 from ui_widgets import harden_all_buttons
 from ui_lang import font_for_text, shape_text
 from android_perms import request_feature_permission
@@ -52,7 +53,7 @@ class ChatScreen(FloatLayout):
         self.add_widget(self.root_col)
 
         # 1. الشريط العلوي
-        self.top_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(62), padding=[dp(10), dp(8)], spacing=dp(10))
+        self.top_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(54), padding=[dp(12), dp(6)], spacing=dp(10))
         paint_bg(self.top_bar, self.pal["top"])
         back_btn = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
         back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
@@ -75,9 +76,6 @@ class ChatScreen(FloatLayout):
         self.pin_banner = ClickBox(bg=self.pal["card"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(4)], spacing=dp(8))
         self.pin_banner_lbl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, bold=True)
         self.pin_banner.add_widget(self.pin_banner_lbl)
-        if not hasattr(self, "main_col"):
-            self.root_col = BoxLayout(orientation="vertical")
-            self.add_widget(self.root_col)
         self.root_col.add_widget(self.pin_banner)
 
         self.status_banner = ClickBox(bg=self.pal["acc_soft"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(2)])
@@ -111,7 +109,7 @@ class ChatScreen(FloatLayout):
         self.root_col.add_widget(self.ord_drawer)
 
                 # 6. شريط الإدخال السفلي الكبسولي المطابق لنموذج فكرت
-        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(62), padding=[dp(10), dp(7)], spacing=dp(8))
+        self.composer = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), padding=[dp(10), dp(6)], spacing=dp(8))
         paint_bg(self.composer, self.pal["card"], border_rgba=self.pal["border"])
 
         self.attach_btn = PillButton(text_raw="+", bg=self.pal["pill"], fg=self.pal["acc"], fs=22, radius=22, size_hint=(None, None), size=(dp(44), dp(44)))

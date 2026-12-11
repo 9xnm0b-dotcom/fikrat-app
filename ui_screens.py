@@ -296,7 +296,7 @@ class AuthScreen(BoxLayout):
         self.card.bind(pos=self._sync_card, size=self._sync_card)
 
         self.card.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(72), dp(72)), pos_hint={"center_x": 0.5}))
-        self.title_lbl = FikratLabel(raw_text="فكرت", fg=self.pal["txt"], fs=22, bold=True, align="center", size_hint_y=None, height=dp(32))
+        self.title_lbl = FikratLabel(raw_text="Fikrat", fg=self.pal["txt"], fs=24, bold=True, align="center", size_hint_y=None, height=dp(34))
         self.sub_lbl = FikratLabel(raw_text="منصة المراسلة السريعة والآمنة", fg=self.pal["mut"], fs=12, align="center", size_hint_y=None, height=dp(22))
         self.card.add_widget(self.title_lbl)
         self.card.add_widget(self.sub_lbl)
@@ -491,7 +491,7 @@ class SideMenuOverlay(FloatLayout):
         uname = str(me.get("username") or "user")
 
         # رأس القائمة الجانبية الملون مع الصورة الدائرية الكبيرة والاسم واليوزر
-        head = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(168), padding=[dp(18), dp(22), dp(18), dp(14)], spacing=dp(6))
+        head = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(156), padding=[dp(16), dp(18), dp(16), dp(12)], spacing=dp(6))
         paint_bg(head, self.pal["top"], radius=0)
         av = _make_tg_avatar(dname, self.pal, size_dp=64, show_online=True)
         av.pos_hint = {"center_x": 0.5}
@@ -829,7 +829,7 @@ class ProfileScreen(BoxLayout):
         super().__init__(orientation="vertical", **kw)
         self.ctrl, self.pal = app_ctrl, app_ctrl.pal
         paint_bg(self, self.pal["bg"])
-        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(56), padding=[dp(8), dp(6)], spacing=dp(8))
+        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(50), padding=[dp(12), dp(6)], spacing=dp(8))
         paint_bg(top, self.pal["top"])
         bk = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
         bk.bind(on_release=lambda *_: self.ctrl.go_back())
@@ -1125,7 +1125,7 @@ class DeveloperScreen(BoxLayout):
         self.pal = app_ctrl.pal
         paint_bg(self, self.pal["bg"])
 
-        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(56), padding=[dp(8), dp(6)], spacing=dp(8))
+        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(50), padding=[dp(12), dp(6)], spacing=dp(8))
         paint_bg(top, self.pal["top"])
         back_btn = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
         back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
