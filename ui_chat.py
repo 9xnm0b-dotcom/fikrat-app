@@ -75,6 +75,9 @@ class ChatScreen(FloatLayout):
         self.pin_banner = ClickBox(bg=self.pal["card"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(4)], spacing=dp(8))
         self.pin_banner_lbl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, bold=True)
         self.pin_banner.add_widget(self.pin_banner_lbl)
+        if not hasattr(self, "main_col"):
+            self.main_col = BoxLayout(orientation="vertical")
+            self.add_widget(self.main_col)
         self.main_col.add_widget(self.pin_banner)
 
         self.status_banner = ClickBox(bg=self.pal["acc_soft"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(2)])
