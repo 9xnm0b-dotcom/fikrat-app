@@ -550,20 +550,32 @@ class HomeScreen(FloatLayout):
         _fab_layer.add_widget(self._fab_btn)
         self.add_widget(_fab_layer)
 
-        # 1. الشريط العلوي (قائمة الثلاث خطوط + العنوان + حقل البحث)
-        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), padding=[dp(8), dp(6)], spacing=dp(8))
+        # 1. الشريط العلوي: اسم التطبيق في اليسار و3 نقاط في اليمين فقط
+        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(48), padding=[dp(16), dp(8), dp(10), dp(4)])
         paint_bg(top, self.pal["top"])
-        menu_btn = IconButton(kind="menu", fg=(1, 1, 1, 1), size_dp=42)
-        menu_btn.bind(on_release=lambda *_: self.ctrl.open_side_menu())
-        top.add_widget(menu_btn)
 
-        self.header_lbl = FikratLabel(raw_text=tr("app_name"), fg=(1, 1, 1, 1), fs=19, bold=True, align="left", size_hint_x=0.36)
+        self.header_lbl = FikratLabel(raw_text="Fikrat", fg=(1, 1, 1, 1), fs=20, bold=True, align="left", size_hint_x=None, width=dp(90))
         top.add_widget(self.header_lbl)
+        top.add_widget(Widget())
 
-        self.search_in = FikratInput(hint_key="search_hint", bg=(1, 1, 1, 0.14), fg=(1, 1, 1, 1), mut=(0.85, 0.90, 0.96, 1))
-        self.search_in.bind(text=self._on_search_change)
-        top.add_widget(self.search_in)
+        dots_btn = Button(text="⋮", background_normal="", background_color=(0, 0, 0, 0), color=(1, 1, 1, 1), font_size=dp(21), bold=True, size_hint_x=None, width=dp(34))
+        dots_btn.bind(on_release=lambda *_: self.ctrl.open_side_menu())
+        top.add_widget(dots_btn)
         self.main_col.add_widget(top)
+
+        # 1.5 شريط البحث المستطيل الرفيع تحت التوب بعرض كامل
+        search_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), padding=[dp(14), dp(4), dp(14), dp(6)])
+        paint_bg(search_row, self.pal["top"])
+        self.search_in = FikratInput(hint_key="search_hint", bg=(1, 1, 1, 0.10), fg=(1, 1, 1, 1), mut=(0.75, 0.82, 0.92, 1))
+        self.search_in.size_hint_x = 1
+        self.search_in.size_hint_y = None
+        self.search_in.height = dp(34)
+        self.search_in.pos_hint = {"center_y": 0.5}
+        if hasattr(self.search_in, "padding"):
+            self.search_in.padding = [dp(12), dp(5), dp(12), dp(5)]
+        self.search_in.bind(text=self._on_search_change)
+        search_row.add_widget(self.search_in)
+        self.main_col.add_widget(search_row)
 
         # 2. شريط المجلدات العلوي (الكل، غير مقروءة، شخصية، الأوردات)
         self.folders_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), padding=[dp(8), dp(5)], spacing=dp(6))
