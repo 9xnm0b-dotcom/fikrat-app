@@ -46,6 +46,22 @@ jobs:
           name: build-error-log
           path: build.log
 
+
+      - name: Sign APK with permanent release key
+        if: success()
+        env:
+          FIKRAT_KEYSTORE_B64: ${{ secrets.FIKRAT_KEYSTORE_B64 }}
+        run: |
+          APK_IN=$(find bin -name "*.apk" | head -n 1)
+          if [ -n "$FIKRAT_KEYSTORE_B64" ]; then
+            echo "$FIKRAT_KEYSTORE_B64" | base64 -d > fikrat.p12
+            BUILD_TOOLS=$(find "$HOME/.buildozer/android/platform/android-sdk/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+            "$BUILD_TOOLS/zipalign" -f -v 4 "$APK_IN" bin/fikrat-aligned.apk
+            "$BUILD_TOOLS/apksigner" sign --ks fikrat.p12 --ks-type PKCS12 --ks-pass pass:fikrat2026 --ks-key-alias fikrat_key --key-pass pass:fikrat2026 --out bin/fikrat-signed.apk bin/fikrat-aligned.apk
+            rm -f "$APK_IN" bin/fikrat-aligned.apk fikrat.p12
+            echo "APK_SIGNED_PERMANENTLY_OK"
+          fi
+
       - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v4

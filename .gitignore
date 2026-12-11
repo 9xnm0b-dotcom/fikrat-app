@@ -6,3 +6,7 @@ __pycache__/
 bin/
 *.db
 *.log
+
+*.p12
+*.keystore
+keystore_base64.txt
