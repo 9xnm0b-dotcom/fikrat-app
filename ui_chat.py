@@ -72,6 +72,16 @@ class ChatScreen(FloatLayout):
         self.root_col.add_widget(self.top_bar)
 
         # 2. منطقة الرسائل
+        self.pin_banner = ClickBox(bg=self.pal["card"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(4)], spacing=dp(8))
+        self.pin_banner_lbl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, bold=True)
+        self.pin_banner.add_widget(self.pin_banner_lbl)
+        self.main_col.add_widget(self.pin_banner)
+
+        self.status_banner = ClickBox(bg=self.pal["acc_soft"], radius=0, orientation="horizontal", size_hint_y=None, height=0, opacity=0, padding=[dp(14), dp(2)])
+        self.status_banner_lbl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, bold=True, align="center")
+        self.status_banner.add_widget(self.status_banner_lbl)
+        self.main_col.add_widget(self.status_banner)
+
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.msg_list = GridLayout(cols=1, size_hint_y=None, padding=[dp(12), dp(12)], spacing=dp(10))
         self.msg_list.bind(minimum_height=self.msg_list.setter("height"))
@@ -168,12 +178,49 @@ class ChatScreen(FloatLayout):
             self._poll_ev.cancel()
             self._poll_ev = None
 
+    def _cache_and_ack_media(self, remote_url: str, msg_obj: dict):
+        import threading
+        from urllib.request import urlopen
+        from ui_theme import PERSISTENT_DIR
+        def _dl():
+            try:
+                mdir = os.path.join(PERSISTENT_DIR, "user_media")
+                os.makedirs(mdir, exist_ok=True)
+                fname = os.path.basename(remote_url.split("?")[0])
+                local_file = os.path.join(mdir, fname)
+                if not os.path.isfile(local_file):
+                    with urlopen(remote_url, timeout=120) as r, open(local_file, "wb") as wf:
+                        while True:
+                            chunk = r.read(65536)
+                            if not chunk:
+                                break
+                            wf.write(chunk)
+                msg_obj["media_path"] = local_file
+                if hasattr(self.ctrl.store, "save"):
+                    self.ctrl.store.save()
+                rel_url = "/media/" + fname
+                self._api_msg_post("/api/media/ack", {"media_url": rel_url})
+            except Exception:
+                pass
+        threading.Thread(target=_dl, daemon=True).start()
+
     def render_local_messages(self):
         import datetime
         from kivy.graphics import Color, RoundedRectangle
         me = self.ctrl.store.get_active_account()
         my_uid = int(me.get("uid", 0))
         msgs = self.ctrl.store.get_messages(my_uid, self.chat_id, limit=80)
+        pinned_msgs = [x for x in msgs if int(x.get("pinned", 0)) == 1 and int(x.get("deleted_for_all", 0)) == 0]
+        if hasattr(self, "pin_banner"):
+            if pinned_msgs:
+                last_pin = pinned_msgs[-1]
+                ptxt = (last_pin.get("text") or f"[{last_pin.get('msg_type', 'وسائط')}]").strip()[:48]
+                self.pin_banner_lbl.set_raw(f"رسالة مثبتة: {ptxt}")
+                self.pin_banner.height = dp(34)
+                self.pin_banner.opacity = 1
+            else:
+                self.pin_banner.height = 0
+                self.pin_banner.opacity = 0
         self.msg_list.clear_widgets()
         self.msg_list.spacing = dp(8)
 
@@ -196,12 +243,16 @@ class ChatScreen(FloatLayout):
 
             body_txt = m.get("text", "")
             mtype = m.get("msg_type", "text")
-            if mtype == "voice":
-                body_txt = f"رسالة صوتية - {os.path.basename(m.get('media_path', ''))}"
-            elif mtype == "video_note":
-                body_txt = f"رسالة مرئية دائرية - {os.path.basename(m.get('media_path', ''))}"
-            elif mtype in ("image", "video", "file") and not body_txt:
-                body_txt = f"[{mtype.upper()}] {os.path.basename(m.get('media_path', ''))}"
+            mpath = str(m.get("media_path") or m.get("media_url") or "")
+            if mpath.startswith("/media/"):
+                from ui_theme import PERSISTENT_DIR
+                cached_local = os.path.join(PERSISTENT_DIR, "user_media", os.path.basename(mpath))
+                if os.path.isfile(cached_local):
+                    mpath = cached_local
+                else:
+                    full_remote = self.ctrl.server_url.rstrip("/") + mpath
+                    self._cache_and_ack_media(full_remote, m)
+                    mpath = full_remote
 
             # حساب عرض ديناميكي للفقاعة حسب طول الرسالة (من 0.30 للكلمات القصيرة إلى 0.78 للطويلة)
             max_line_len = max([len(ln) for ln in (body_txt or " ").splitlines()] + [6])
@@ -212,7 +263,7 @@ class ChatScreen(FloatLayout):
             spacer_ratio = max(0.22, 1.0 - b_ratio)
 
             bubble = ClickBox(orientation="vertical", bg=(0, 0, 0, 0), radius=18, size_hint_x=b_ratio, padding=[dp(13), dp(8), dp(13), dp(6)], spacing=dp(4))
-            bubble.bind(on_release=lambda _, msg=m: self.action_bar.open_for(msg))
+            bubble.bind(on_release=lambda _, msg=m, mine=is_me: self.action_bar.open_for(msg, is_mine=mine))
 
             def _draw_tail_bubble(w_box, *_ , col=bubble_bg, mine=is_me):
                 w_box.canvas.before.clear()
@@ -240,12 +291,77 @@ class ChatScreen(FloatLayout):
                 bubble.add_widget(qbox)
                 msg_h += dp(32)
 
-            chars_per_line = max(14, int(b_ratio * 38))
-            lines_est = max(1, (len(body_txt) // chars_per_line) + len(body_txt.splitlines()) - 1 + 1)
-            txt_h = dp(22 * lines_est)
-            msg_h += txt_h
-            lbl = FikratLabel(raw_text=body_txt, fg=txt_col, fs=14, size_hint_y=None, height=txt_h)
-            bubble.add_widget(lbl)
+            if mtype == "image" and mpath:
+                from kivy.uix.image import AsyncImage, Image as KivyImage
+                img_w = AsyncImage(source=mpath, allow_stretch=True, keep_ratio=True, size_hint_y=None, height=dp(190)) if mpath.startswith("http") else KivyImage(source=mpath, allow_stretch=True, keep_ratio=True, size_hint_y=None, height=dp(190))
+                bubble.add_widget(img_w)
+                msg_h += dp(196)
+            elif mtype == "voice" and mpath:
+                v_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(40), spacing=dp(8))
+                play_btn = PillButton(text_raw="تشغيل الصوت", bg=(1, 1, 1, 0.22) if is_me else self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=12, size_hint=(None, None), size=(dp(108), dp(36)))
+                v_lbl = FikratLabel(raw_text=os.path.basename(mpath)[:24], fg=txt_col, fs=12, size_hint_y=None, height=dp(36))
+                def _toggle_play(btn_inst, src=mpath):
+                    import threading
+                    def _play_bg():
+                        try:
+                            local_src = src
+                            if src.startswith("http"):
+                                import tempfile
+                                from urllib.request import urlopen
+                                ext = os.path.splitext(src)[1] or ".m4a"
+                                tf = os.path.join(tempfile.gettempdir(), f"fk_aud_{abs(hash(src))}{ext}")
+                                if not os.path.isfile(tf):
+                                    with urlopen(src, timeout=12) as r, open(tf, "wb") as wf:
+                                        wf.write(r.read())
+                                local_src = tf
+                            try:
+                                from jnius import autoclass
+                                MP = autoclass("android.media.MediaPlayer")
+                                if getattr(self, "_active_mp", None):
+                                    try:
+                                        self._active_mp.stop()
+                                        self._active_mp.release()
+                                    except Exception:
+                                        pass
+                                mp = MP()
+                                mp.setDataSource(local_src)
+                                mp.prepare()
+                                mp.start()
+                                self._active_mp = mp
+                            except Exception:
+                                from kivy.core.audio import SoundLoader
+                                snd = SoundLoader.load(local_src)
+                                if snd:
+                                    snd.play()
+                        except Exception:
+                            pass
+                    threading.Thread(target=_play_bg, daemon=True).start()
+                play_btn.bind(on_release=_toggle_play)
+                v_row.add_widget(play_btn)
+                v_row.add_widget(v_lbl)
+                bubble.add_widget(v_row)
+                msg_h += dp(46)
+            elif mtype in ("video", "video_note", "file") and mpath:
+                f_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8))
+                tag_name = "فيديو دائري" if mtype == "video_note" else ("فيديو" if mtype == "video" else "ملف")
+                open_btn = PillButton(text_raw=f"فتح {tag_name}", bg=(1, 1, 1, 0.22) if is_me else self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=12, size_hint=(None, None), size=(dp(106), dp(36)))
+                f_lbl = FikratLabel(raw_text=os.path.basename(mpath)[:24], fg=txt_col, fs=12, size_hint_y=None, height=dp(36))
+                def _open_media(_, src=mpath):
+                    import webbrowser
+                    webbrowser.open(src)
+                open_btn.bind(on_release=_open_media)
+                f_row.add_widget(open_btn)
+                f_row.add_widget(f_lbl)
+                bubble.add_widget(f_row)
+                msg_h += dp(48)
+
+            if body_txt:
+                chars_per_line = max(14, int(b_ratio * 38))
+                lines_est = max(1, (len(body_txt) // chars_per_line) + len(body_txt.splitlines()) - 1 + 1)
+                txt_h = dp(22 * lines_est)
+                msg_h += txt_h
+                lbl = FikratLabel(raw_text=body_txt, fg=txt_col, fs=14, size_hint_y=None, height=txt_h)
+                bubble.add_widget(lbl)
 
             if mtype == "ord_reply" and m.get("quote_text"):
                 try:
@@ -276,11 +392,16 @@ class ChatScreen(FloatLayout):
             except Exception:
                 t_str = ""
 
+            is_dev = (int(m.get("sender_uid") or 0) == 1 or str(m.get("sender_username") or "") == "1")
+            is_ar = getattr(self.ctrl, "lang", "ar") == "ar"
+            ed_word = "معدّلة" if is_ar else "edited"
+            ed_tag = f"{ed_word} " if (int(m.get("edited", 0) or 0) == 1 and not is_dev) else ""
+            pin_tag = "[مثبّت] " if int(m.get("pinned", 0) or 0) == 1 else ""
             st = str(m.get("status") or "sent")
             ticks = ">>" if st == "read" else ">"
-            footer_txt = f"{rx_str}  {t_str} {ticks}".strip() if is_me else f"{rx_str}  {t_str}".strip()
+            footer_txt = f"{pin_tag}{rx_str}  {t_str} {ticks}  {ed_tag}".strip() if is_me else f"{pin_tag}{rx_str}  {t_str}  {ed_tag}".strip()
             if footer_txt:
-                bubble.add_widget(FikratLabel(raw_text=footer_txt, fg=sub_col, fs=10, align="left" if is_me else "right", size_hint_y=None, height=dp(16)))
+                bubble.add_widget(FikratLabel(raw_text=footer_txt, fg=sub_col, fs=8.5, align="right", size_hint_y=None, height=dp(14)))
                 msg_h += dp(18)
 
             bubble.height = msg_h + dp(16)
@@ -416,6 +537,24 @@ class ChatScreen(FloatLayout):
         self.render_local_messages()
         self.ctrl.send_reaction_remote(cmid, rx_key)
 
+    def _api_msg_post(self, endpoint: str, payload: dict, on_done=None):
+        import threading, json as _js
+        from urllib.request import Request, urlopen
+        def _run():
+            try:
+                me = self.ctrl.store.get_active_account()
+                tok = me.get("token", "")
+                url = self.ctrl.server_url.rstrip("/") + endpoint
+                req = Request(url, data=_js.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json", "Authorization": f"Bearer {tok}"}, method="POST")
+                with urlopen(req, timeout=8) as resp:
+                    res = _js.loads(resp.read().decode("utf-8", "ignore"))
+                if on_done:
+                    from kivy.clock import Clock
+                    Clock.schedule_once(lambda *_: on_done(res), 0)
+            except Exception:
+                pass
+        threading.Thread(target=_run, daemon=True).start()
+
     def _on_msg_action(self, msg: dict, act: str):
         if act == "copy":
             Clipboard.copy(msg.get("text", ""))
@@ -424,14 +563,72 @@ class ChatScreen(FloatLayout):
             self._set_reply_ctx(msg, is_quote=False)
         elif act == "quote":
             self._set_reply_ctx(msg, is_quote=True)
+        elif act == "edit":
+            self._editing_msg = msg
+            if hasattr(self, "msg_in"):
+                self.msg_in.text = msg.get("text", "")
+                self.msg_in.focus = True
+            self.ctrl.banner.notify("عدّل النص في الأسفل ثم اضغط إرسال")
+        elif act == "pin":
+            new_pin = 0 if int(msg.get("pinned", 0) or 0) == 1 else 1
+            msg["pinned"] = new_pin
+            self.render_local_messages()
+            mid = int(msg.get("id") or msg.get("server_id") or 0)
+            if mid:
+                self._api_msg_post("/api/messages/pin", {"msg_id": mid, "pinned": bool(new_pin)})
+            self.ctrl.banner.notify("تم تثبيت الرسالة" if new_pin else "تم إلغاء تثبيت الرسالة")
         elif act == "forward":
             self.ctrl.pending_forward = msg
             self.ctrl.banner.notify("اختر محادثة لتحويل الرسالة إليها")
             self.ctrl.go_home()
         elif act == "delete":
-            self.ctrl.banner.notify("تم إخفاء الرسالة محلياً")
+            from kivy.uix.popup import Popup
+            me = self.ctrl.store.get_active_account()
+            my_uid = int(me.get("uid", 0) or 0)
+            is_mine = int(msg.get("sender_uid", 0) or 0) == my_uid or str(msg.get("sender_username", "")) == str(me.get("username", ""))
+            box = BoxLayout(orientation="vertical", padding=[dp(14), dp(14)], spacing=dp(10))
+            paint_bg(box, self.pal["card"], radius=16)
+            box.add_widget(FikratLabel(raw_text="تأكيد حذف الرسالة", fg=self.pal["txt"], fs=15, bold=True, size_hint_y=None, height=dp(28)))
+            pop = Popup(title="", separator_height=0, background="", content=box, size_hint=(0.84, None), height=dp(185 if (is_mine or my_uid == 1) else 135))
+            def _do_del(scope):
+                pop.dismiss()
+                mid = int(msg.get("id") or msg.get("server_id") or 0)
+                cmid = msg.get("client_msg_id", "")
+                try:
+                    puname = self.peer.get("peer_username") or self.peer.get("username", "")
+                    msgs_list = self.ctrl.store.get_messages(puname)
+                    msgs_list[:] = [x for x in msgs_list if x is not msg and (not cmid or x.get("client_msg_id") != cmid)]
+                    if hasattr(self.ctrl.store, "save"):
+                        self.ctrl.store.save()
+                except Exception:
+                    pass
+                self.render_local_messages()
+                if mid:
+                    self._api_msg_post("/api/messages/delete", {"msg_id": mid, "scope": scope})
+                self.ctrl.banner.notify("تم الحذف لدى الجميع" if scope == "everyone" else "تم الحذف لديك فقط")
+            b_me = PillButton(text_raw="حذف لدي فقط", bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=12, size_hint_y=None, height=dp(42))
+            b_me.bind(on_release=lambda *_: _do_del("me"))
+            box.add_widget(b_me)
+            if is_mine or my_uid == 1:
+                b_all = PillButton(text_raw="حذف لدى الجميع", bg=self.pal["danger"], fg=(1, 1, 1, 1), fs=13, radius=12, size_hint_y=None, height=dp(42))
+                b_all.bind(on_release=lambda *_: _do_del("everyone"))
+                box.add_widget(b_all)
+            pop.open()
 
     def _send_text(self, text: str):
+        if getattr(self, "_editing_msg", None):
+            emsg = self._editing_msg
+            self._editing_msg = None
+            emsg["text"] = text
+            emsg["edited"] = 1
+            if hasattr(self.ctrl.store, "save"):
+                self.ctrl.store.save()
+            self.render_local_messages()
+            mid = int(emsg.get("id") or emsg.get("server_id") or 0)
+            if mid:
+                self._api_msg_post("/api/messages/edit", {"msg_id": mid, "text": text})
+            self.ctrl.banner.notify("تم تعديل الرسالة")
+            return
         puname = self.peer.get("peer_username") or self.peer.get("username", "")
         self.ctrl.send_chat_message(
             peer_username=puname,

@@ -79,11 +79,15 @@ def request_feature_permission(feature: str, store=None, on_ready=None):
         except Exception:
             pass
 
-    if already_asked:
-        _SESSION_ASKED.add(flag_key)
-        if callable(on_ready):
-            on_ready(True)
-        return False
+    if _is_android() and perms:
+        try:
+            from android.permissions import check_permission
+            if all(check_permission(p) for p in perms):
+                if callable(on_ready):
+                    on_ready(True)
+                return False
+        except Exception:
+            pass
 
     _SESSION_ASKED.add(flag_key)
     if store is not None:

@@ -290,16 +290,34 @@ class MessageActionBar(BoxLayout):
             rx_row.add_widget(b)
         self.add_widget(rx_row)
 
-        act_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(36), spacing=dp(6))
-        for act_key in ("reply", "quote", "copy", "forward", "delete"):
-            fg = pal["danger"] if act_key == "delete" else pal["txt"]
-            b = PillButton(text_raw=tr(act_key), bg=pal["pill"], fg=fg, fs=12, radius=12)
+        self._act_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(36), spacing=dp(4))
+        self._act_btns = {}
+        act_specs = [
+            ("reply", "رد", pal["txt"]),
+            ("copy", "نسخ", pal["txt"]),
+            ("edit", "تعديل", pal["acc"]),
+            ("pin", "تثبيت", pal["txt"]),
+            ("forward", "تحويل", pal["txt"]),
+            ("delete", "حذف", pal["danger"]),
+        ]
+        for act_key, lbl_txt, fg in act_specs:
+            b = PillButton(text_raw=lbl_txt, bg=pal["pill"], fg=fg, fs=11, radius=10)
             b.bind(on_release=lambda _, a=act_key: self._emit_action(a))
-            act_row.add_widget(b)
-        self.add_widget(act_row)
+            self._act_btns[act_key] = b
+            self._act_row.add_widget(b)
+        self.add_widget(self._act_row)
 
-    def open_for(self, msg: dict):
+    def open_for(self, msg: dict, is_mine: bool = True):
         self._target_msg = msg
+        eb = self._act_btns.get("edit")
+        if eb:
+            can_edit = is_mine and str(msg.get("msg_type", "text")) == "text"
+            eb.opacity = 1.0 if can_edit else 0.0
+            eb.disabled = not can_edit
+            eb.size_hint_x = 1.0 if can_edit else 0.001
+        pb = self._act_btns.get("pin")
+        if pb and hasattr(pb, "lbl"):
+            pb.lbl.text = "إلغاء تثبيت" if int(msg.get("pinned", 0) or 0) == 1 else "تثبيت"
         self.height = dp(88)
         self.opacity = 1.0
 

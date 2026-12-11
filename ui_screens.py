@@ -240,6 +240,7 @@ def _make_tg_avatar(name: str, pal: dict, size_dp: float = 50.0, show_online: bo
     return box
 
 class AuthScreen(BoxLayout):
+    """واجهة الدخول والتسجيل واستعادة الحساب عبر الإيميل مع يوزرنيم اختياري وUID فريد"""
 
     def toggle_auth_language(self, *_):
         cur = _get_current_lang(getattr(self, "ctrl", None))
@@ -252,86 +253,31 @@ class AuthScreen(BoxLayout):
                 pass
 
     def apply_auth_language(self, *_):
-        from ui_widgets import enforce_arabic_fonts_tree, harden_all_buttons, pick_font_for_string
-        lang = _get_current_lang(getattr(self, "ctrl", None))
-        d = _AUTH_DICT[lang]
-        is_ar = (lang == "ar")
-        if hasattr(self, "lang_btn"):
-            self.lang_btn.text = d["lang_btn"]
-        # تحديث جميع العناصر النصية في الشاشة حسب معناها الحالي
-        map_ar_to_en = {
-            _AUTH_DICT["ar"]["title"]: d["title"],
-            _AUTH_DICT["en"]["title"]: d["title"],
-            _AUTH_DICT["ar"]["subtitle"]: d["subtitle"],
-            _AUTH_DICT["en"]["subtitle"]: d["subtitle"],
-            _AUTH_DICT["ar"]["tab_login"]: d["tab_login"],
-            _AUTH_DICT["en"]["tab_login"]: d["tab_login"],
-            _AUTH_DICT["ar"]["tab_reg"]: d["tab_reg"],
-            _AUTH_DICT["en"]["tab_reg"]: d["tab_reg"],
-            _AUTH_DICT["ar"]["user_lbl"]: d["user_lbl"],
-            _AUTH_DICT["en"]["user_lbl"]: d["user_lbl"],
-            _AUTH_DICT["ar"]["name_lbl"]: d["name_lbl"],
-            _AUTH_DICT["en"]["name_lbl"]: d["name_lbl"],
-            _AUTH_DICT["ar"]["pass_lbl"]: d["pass_lbl"],
-            _AUTH_DICT["en"]["pass_lbl"]: d["pass_lbl"],
-            _AUTH_DICT["ar"]["show"]: d["show"],
-            _AUTH_DICT["en"]["show"]: d["show"],
-            _AUTH_DICT["ar"]["hide"]: d["hide"],
-            _AUTH_DICT["en"]["hide"]: d["hide"],
-            _AUTH_DICT["ar"]["submit_login"]: d["submit_login"],
-            _AUTH_DICT["en"]["submit_login"]: d["submit_login"],
-            _AUTH_DICT["ar"]["submit_reg"]: d["submit_reg"],
-            _AUTH_DICT["en"]["submit_reg"]: d["submit_reg"],
-            _AUTH_DICT["ar"]["back"]: d["back"],
-            _AUTH_DICT["en"]["back"]: d["back"],
-        }
-        hint_map = {
-            _AUTH_DICT["ar"]["user_hint"]: d["user_hint"],
-            _AUTH_DICT["en"]["user_hint"]: d["user_hint"],
-            "أدخل اليوزر هنا...": d["user_hint"],
-            _AUTH_DICT["ar"]["name_hint"]: d["name_hint"],
-            _AUTH_DICT["en"]["name_hint"]: d["name_hint"],
-        }
-        for w in self.walk():
-            raw_t = getattr(w, "_raw_text", getattr(w, "text", ""))
-            cur_t = getattr(w, "text", "")
-            for candidate in (raw_t, cur_t):
-                if candidate in map_ar_to_en:
-                    w._raw_text = map_ar_to_en[candidate]
-                    w.text = map_ar_to_en[candidate]
-                    break
-            cur_h = getattr(w, "hint_text", "")
-            if cur_h in hint_map:
-                w.hint_text = hint_map[cur_h]
-            if hasattr(w, "halign") and hasattr(w, "hint_text"):
-                w.halign = "right" if is_ar else "left"
-            if hasattr(w, "base_direction"):
-                w.base_direction = "rtl" if is_ar else "ltr"
         enforce_arabic_fonts_tree(self)
         harden_all_buttons(self)
 
-    """واجهة الدخول والتسجيل المعمارية المستقلة"""
     def __init__(self, app_ctrl, **kw):
-        super().__init__(orientation="vertical", padding=[dp(18), dp(22)], spacing=dp(10), **kw)
+        super().__init__(orientation="vertical", padding=[dp(18), dp(20)], spacing=dp(10), **kw)
         self.ctrl = app_ctrl
         self.pal = app_ctrl.pal
-        self._mode = "login"
+        self._mode = "login"  # login | register | reset
+        self._allow_back = False
         paint_bg(self, self.pal["bg"])
 
         top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38))
         self.back_btn = IconButton(kind="back", fg=self.pal["txt"], bg=self.pal["pill"], size_dp=38)
-        self.back_btn.bind(on_release=lambda *_: self.ctrl.go_home())
+        self.back_btn.bind(on_release=lambda *_: self._handle_back())
         top_row.add_widget(self.back_btn)
         top_row.add_widget(BoxLayout())
         self.add_widget(top_row)
 
-        from kivy.uix.scrollview import ScrollView
         sv = ScrollView(do_scroll_x=False)
         card_wrap = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(4), dp(4)], spacing=dp(12))
         card_wrap.bind(minimum_height=card_wrap.setter("height"))
-        from ui_widgets import PillButton, apply_cyber_arch_style
+
+        from ui_widgets import apply_cyber_arch_style
         _top_lang_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(38), padding=[dp(4), 0])
-        self.lang_btn = PillButton(text_raw=_AUTH_DICT[_get_current_lang(getattr(self, "ctrl", None))]["lang_btn"], bg=self.pal["pill"], fg=self.pal["acc"], fs=13, radius=12)
+        self.lang_btn = PillButton(text_raw="اللغة: العربية | English", bg=self.pal["pill"], fg=self.pal["acc"], fs=13, radius=12)
         apply_cyber_arch_style(self.lang_btn)
         self.lang_btn.bind(on_release=self.toggle_auth_language)
         _top_lang_bar.add_widget(self.lang_btn)
@@ -344,11 +290,11 @@ class AuthScreen(BoxLayout):
             Color(*self.pal["card"])
             self._card_rect = RoundedRectangle(pos=self.card.pos, size=self.card.size, radius=[dp(22)])
             acc = self.pal["acc"]
-            Color(acc[0], acc[1], acc[2], 0.22)
-            self._card_line = Line(rounded_rectangle=(self.card.x, self.card.y, self.card.width, self.card.height, dp(22)), width=1.1)
+            Color(acc[0], acc[1], acc[2], 0.25)
+            self._card_line = Line(rounded_rectangle=(self.card.x, self.card.y, self.card.width, self.card.height, dp(22)), width=1.15)
         self.card.bind(pos=self._sync_card, size=self._sync_card)
 
-        self.card.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(74), dp(74)), pos_hint={"center_x": 0.5}))
+        self.card.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(72), dp(72)), pos_hint={"center_x": 0.5}))
         self.title_lbl = FikratLabel(raw_text="فكرت", fg=self.pal["txt"], fs=22, bold=True, align="center", size_hint_y=None, height=dp(32))
         self.sub_lbl = FikratLabel(raw_text="منصة المراسلة السريعة والآمنة", fg=self.pal["mut"], fs=12, align="center", size_hint_y=None, height=dp(22))
         self.card.add_widget(self.title_lbl)
@@ -373,11 +319,20 @@ class AuthScreen(BoxLayout):
         self.fields_box.bind(minimum_height=self.fields_box.setter("height"))
 
         self.dname_box = _ArchFieldBox("الاسم الكامل", "مثال: حيدر فكرت", self.pal, password=False)
-        self.uname_box = _ArchFieldBox("اسم المستخدم", "أدخل اسم المستخدم هنا...", self.pal, password=False)
+        self.login_id_box = _ArchFieldBox("البريد الإلكتروني أو اسم المستخدم", "example@gmail.com أو @username", self.pal, password=False)
+        self.email_box = _ArchFieldBox("البريد الإلكتروني (Gmail)", "example@gmail.com", self.pal, password=False)
+
+        self.otp_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(76), spacing=dp(8))
+        self.send_code_btn = PillButton(text_raw="إرسال الكود", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=13, size_hint=(0.42, None), height=dp(50))
+        self.send_code_btn.bind(on_release=lambda *_: self._request_otp())
+        self.code_box = _ArchFieldBox("كود التحقق (4 أرقام)", "1234", self.pal, password=False, size_hint_x=0.58)
+        self.otp_row.add_widget(self.send_code_btn)
+        self.otp_row.add_widget(self.code_box)
+
         self.pass_box = _ArchFieldBox("كلمة المرور", "********", self.pal, password=True)
         self.pass2_box = _ArchFieldBox("تأكيد كلمة المرور", "أعد كتابة كلمة المرور", self.pal, password=True)
 
-        self.fields_box.add_widget(self.uname_box)
+        self.fields_box.add_widget(self.login_id_box)
         self.fields_box.add_widget(self.pass_box)
         self.card.add_widget(self.fields_box)
 
@@ -385,10 +340,15 @@ class AuthScreen(BoxLayout):
         self.submit_btn.bind(on_release=lambda *_: self._submit())
         self.card.add_widget(self.submit_btn)
 
+        self.forgot_btn = PillButton(text_raw="نسيت كلمة المرور؟ استعادة عبر الإيميل", bg=(0, 0, 0, 0), fg=self.pal["acc"], fs=12, radius=10, size_hint_y=None, height=dp(34))
+        self.forgot_btn.bind(on_release=lambda *_: self._set_mode("reset" if self._mode != "reset" else "login"))
+        self.card.add_widget(self.forgot_btn)
+
         card_wrap.add_widget(self.card)
         sv.add_widget(card_wrap)
         self.add_widget(sv)
-        self.apply_auth_language()
+        enforce_arabic_fonts_tree(self)
+        harden_all_buttons(self)
 
     def _sync_card(self, *_):
         self._card_rect.pos = self.card.pos
@@ -396,15 +356,24 @@ class AuthScreen(BoxLayout):
         self._card_line.rounded_rectangle = (self.card.x, self.card.y, self.card.width, self.card.height, dp(22))
 
     def prepare(self, allow_back: bool = False):
-        self.back_btn.opacity = 1.0 if allow_back else 0.0
-        self.back_btn.disabled = not allow_back
+        self._allow_back = allow_back
+        self.back_btn.opacity = 1.0 if (allow_back or self._mode == "reset") else 0.0
+        self.back_btn.disabled = not (allow_back or self._mode == "reset")
+
+    def _handle_back(self):
+        if self._mode == "reset":
+            self._set_mode("login")
+        else:
+            self.ctrl.go_home()
+
     def _set_mode(self, mode: str):
         self._mode = mode
         is_reg = (mode == "register")
+        is_reset = (mode == "reset")
         if hasattr(self.tab_login, "set_cyber_style"):
             self.tab_login.set_cyber_style(
-                bg=self.pal["acc"] if not is_reg else self.pal["pill"],
-                fg=(1, 1, 1, 1) if not is_reg else self.pal["mut"],
+                bg=self.pal["acc"] if mode == "login" else self.pal["pill"],
+                fg=(1, 1, 1, 1) if mode == "login" else self.pal["mut"],
                 border=self.pal.get("border", (0.35, 0.42, 0.50, 0.35)),
             )
         if hasattr(self.tab_reg, "set_cyber_style"):
@@ -417,36 +386,86 @@ class AuthScreen(BoxLayout):
         self.fields_box.clear_widgets()
         if is_reg:
             self.fields_box.add_widget(self.dname_box)
-            self.fields_box.add_widget(self.uname_box)
+            self.fields_box.add_widget(self.email_box)
+            self.fields_box.add_widget(self.otp_row)
             self.fields_box.add_widget(self.pass_box)
             self.fields_box.add_widget(self.pass2_box)
-        else:
-            self.fields_box.add_widget(self.uname_box)
+            self.title_lbl.set_raw("فكرت", align="center")
+            self.sub_lbl.set_raw("إنشاء حساب موثق بالبريد + ID فريد", align="center")
+            self.submit_btn.lbl.set_raw("إنشاء الحساب والمتابعة", align="center")
+            self.forgot_btn.lbl.set_raw("لديك حساب بالفعل؟ تسجيل الدخول", align="center")
+        elif is_reset:
+            self.fields_box.add_widget(self.email_box)
+            self.fields_box.add_widget(self.otp_row)
             self.fields_box.add_widget(self.pass_box)
-
-        self.sub_lbl.set_raw("أنشئ حسابك الشخصي في ثوانٍ" if is_reg else "منصة المراسلة السريعة والآمنة", align="center")
-        self.submit_btn.lbl.set_raw("إنشاء الحساب والمتابعة" if is_reg else "دخول إلى فكرت", align="center")
+            self.title_lbl.set_raw("استعادة الحساب", align="center")
+            self.sub_lbl.set_raw("أدخل بريدك الإلكتروني لإرسال كود من 4 أرقام", align="center")
+            self.submit_btn.lbl.set_raw("تأكيد الاستعادة وتغيير كلمة المرور", align="center")
+            self.forgot_btn.lbl.set_raw("العودة إلى تسجيل الدخول", align="center")
+        else:
+            self.fields_box.add_widget(self.login_id_box)
+            self.fields_box.add_widget(self.pass_box)
+            self.title_lbl.set_raw("فكرت", align="center")
+            self.sub_lbl.set_raw("منصة المراسلة السريعة والآمنة", align="center")
+            self.submit_btn.lbl.set_raw("دخول إلى فكرت", align="center")
+            self.forgot_btn.lbl.set_raw("نسيت كلمة المرور؟ استعادة عبر الإيميل", align="center")
+        self.prepare(self._allow_back)
+        enforce_arabic_fonts_tree(self)
+        harden_all_buttons(self)
 
     def _notify(self, msg: str, is_error: bool = False):
         if hasattr(self.ctrl, "banner") and self.ctrl.banner:
             self.ctrl.banner.notify(msg, is_error=is_error)
 
+    def _request_otp(self):
+        em = str(self.email_box.text or "").strip()
+        if "@" not in em or "." not in em:
+            self._notify("يرجى إدخال بريد إلكتروني صحيح أولاً", is_error=True)
+            return
+        purpose = "reset" if self._mode == "reset" else "register"
+        self.send_code_btn.lbl.set_raw("جارٍ الإرسال...", align="center")
+        def _after(_res):
+            self.send_code_btn.lbl.set_raw("إعادة الإرسال", align="center")
+        if hasattr(self.ctrl, "auth_send_code"):
+            self.ctrl.auth_send_code(em, purpose=purpose, on_done=_after)
+
     def _submit(self):
         try:
-            u = str(self.uname_box.text or "").strip()
-            p = str(self.pass_box.text or "").strip()
-            if not u or not p:
-                self._notify("يرجى إدخال اسم المستخدم وكلمة المرور", is_error=True)
+            if self._mode == "reset":
+                em = str(self.email_box.text or "").strip()
+                cd = str(self.code_box.text or "").strip()
+                pw = str(self.pass_box.text or "").strip()
+                if not em or len(cd) != 4 or len(pw) < 4:
+                    self._notify("أدخل الإيميل والكود الرباعي وكلمة المرور الجديدة", is_error=True)
+                    return
+                self.ctrl.auth_reset_password(em, cd, pw)
                 return
+
+            p = str(self.pass_box.text or "").strip()
             if self._mode == "register":
                 d = str(self.dname_box.text or "").strip()
+                em = str(self.email_box.text or "").strip()
+                cd = str(self.code_box.text or "").strip()
                 p2 = str(self.pass2_box.text or "").strip()
+                if not d:
+                    self._notify("يرجى إدخال الاسم الكامل", is_error=True)
+                    return
+                if "@" not in em or len(cd) != 4:
+                    self._notify("يرجى إدخال البريد الإلكتروني وكود التحقق (4 أرقام)", is_error=True)
+                    return
+                if len(p) < 4:
+                    self._notify("كلمة المرور 4 أحرف على الأقل", is_error=True)
+                    return
                 if p != p2:
                     self._notify("كلمتا المرور غير متطابقتين", is_error=True)
                     return
-                self.ctrl.auth_register(u, d or u, p)
+                self.ctrl.auth_register(u, d, p, email=em, code=cd)
             else:
-                self.ctrl.auth_login(u, p)
+                login_id = str(self.login_id_box.text or "").strip()
+                if not login_id or not p:
+                    self._notify("يرجى إدخال البريد الإلكتروني أو اسم المستخدم وكلمة المرور", is_error=True)
+                    return
+                self.ctrl.auth_login(login_id, p)
         except Exception as e:
             self._notify(f"خطأ: {e}", is_error=True)
 
@@ -538,7 +557,7 @@ class HomeScreen(FloatLayout):
         menu_btn.bind(on_release=lambda *_: self.ctrl.open_side_menu())
         top.add_widget(menu_btn)
 
-        self.header_lbl = FikratLabel(raw_text=tr("app_name"), fg=(1, 1, 1, 1), fs=18, bold=True, size_hint_x=0.32)
+        self.header_lbl = FikratLabel(raw_text=tr("app_name"), fg=(1, 1, 1, 1), fs=19, bold=True, align="left", size_hint_x=0.36)
         top.add_widget(self.header_lbl)
 
         self.search_in = FikratInput(hint_key="search_hint", bg=(1, 1, 1, 0.14), fg=(1, 1, 1, 1), mut=(0.85, 0.90, 0.96, 1))
@@ -550,11 +569,16 @@ class HomeScreen(FloatLayout):
         self.folders_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), padding=[dp(8), dp(5)], spacing=dp(6))
         paint_bg(self.folders_bar, self.pal["card"])
         self._folder_btns = {}
-        for fid, fkey in (("all", "folder_all"), ("unread", "folder_unread"), ("personal", "folder_personal"), ("ords", "folder_ords")):
-            fb = PillButton(text_raw=tr(fkey), bg=self.pal["acc"] if fid == "all" else self.pal["pill"], fg=(1, 1, 1, 1) if fid == "all" else self.pal["txt"], fs=12, radius=14)
+        self._custom_folders = list(getattr(self.ctrl.store, "data", {}).get("custom_folders", []))
+        base_folders = [("all", tr("folder_all")), ("unread", tr("folder_unread")), ("personal", tr("folder_personal")), ("ords", tr("folder_ords"))] + [(f"cf_{i}", name) for i, name in enumerate(self._custom_folders)]
+        for fid, flabel in base_folders:
+            fb = PillButton(text_raw=flabel, bg=self.pal["acc"] if fid == "all" else self.pal["pill"], fg=(1, 1, 1, 1) if fid == "all" else self.pal["txt"], fs=12, radius=14)
             fb.bind(on_release=lambda _, f=fid: self._select_folder(f))
             self._folder_btns[fid] = fb
             self.folders_bar.add_widget(fb)
+        add_f_btn = PillButton(text_raw="+", bg=self.pal["acc_soft"], fg=self.pal["acc"], fs=15, radius=14, size_hint_x=None, width=dp(36))
+        add_f_btn.bind(on_release=lambda *_: self._open_add_folder_popup())
+        self.folders_bar.add_widget(add_f_btn)
         self.main_col.add_widget(self.folders_bar)
 
         # 3. منطقة المحتوى المتغيرة حسب التبويب السفلي
@@ -591,6 +615,35 @@ class HomeScreen(FloatLayout):
         self.select_tab(self._active_tab)
 
         enforce_arabic_fonts_tree(self); harden_all_buttons(self)
+    def _open_add_folder_popup(self):
+        from kivy.uix.popup import Popup
+        box = BoxLayout(orientation="vertical", padding=[dp(14), dp(14)], spacing=dp(10))
+        paint_bg(box, self.pal["card"], radius=16)
+        box.add_widget(FikratLabel(raw_text="إنشاء مجلد محادثات جديد", fg=self.pal["txt"], fs=15, bold=True, size_hint_y=None, height=dp(28)))
+        inp = FikratInput(hint_raw="اسم المجلد (مثل: الجامعة، العمل)...", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(44))
+        box.add_widget(inp)
+        btn_save = PillButton(text_raw="إضافة المجلد", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=14, size_hint_y=None, height=dp(44))
+        pop = Popup(title="", separator_height=0, background="", content=box, size_hint=(0.86, None), height=dp(190))
+        def _save(*_):
+            name = inp.text.strip()
+            if not name:
+                return
+            cfs = list(getattr(self.ctrl.store, "data", {}).get("custom_folders", []))
+            if name not in cfs:
+                cfs.append(name)
+                self.ctrl.store.data["custom_folders"] = cfs
+                if hasattr(self.ctrl.store, "save"):
+                    self.ctrl.store.save()
+                fid = f"cf_{len(cfs)-1}"
+                fb = PillButton(text_raw=name, bg=self.pal["pill"], fg=self.pal["txt"], fs=12, radius=14)
+                fb.bind(on_release=lambda _, f=fid: self._select_folder(f))
+                self._folder_btns[fid] = fb
+                self.folders_bar.add_widget(fb, index=1)
+            pop.dismiss()
+        btn_save.bind(on_release=_save)
+        box.add_widget(btn_save)
+        pop.open()
+
     def _select_folder(self, folder_id: str):
         self._active_folder = folder_id
         for fid, btn in self._folder_btns.items():
@@ -731,16 +784,19 @@ class HomeScreen(FloatLayout):
         self.content_list.clear_widgets()
         me = self.ctrl.store.get_active_account()
 
-        srv_box = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(116), padding=[dp(12), dp(10)], spacing=dp(8))
-        paint_bg(srv_box, self.pal["card"], radius=14, border_rgba=self.pal["border"])
-        srv_box.add_widget(FikratLabel(raw_text="عنوان الاتصال بالخادم أو النفق", fg=self.pal["txt"], fs=13, bold=True))
-        srv_in = FikratInput(hint_raw="https://...", bg=self.pal["pill"], fg=self.pal["txt"], mut=self.pal["mut"], size_hint_y=None, height=dp(42))
-        srv_in.text = self.ctrl.server_url
-        save_srv = PillButton(text_raw="حفظ وتحديث الاتصال", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=12, size_hint_y=None, height=dp(34))
-        save_srv.bind(on_release=lambda *_: self.ctrl.set_server_url(srv_in.text, notify=True))
-        srv_box.add_widget(srv_in)
-        srv_box.add_widget(save_srv)
-        self.content_list.add_widget(srv_box)
+        prof_card = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(112), padding=[dp(14), dp(12)], spacing=dp(6))
+        paint_bg(prof_card, self.pal["card"], radius=16, border_rgba=self.pal["border"])
+        prof_card.add_widget(FikratLabel(raw_text=f"{me.get('display_name', 'مستخدم فكرت')}", fg=self.pal["txt"], fs=16, bold=True))
+        prof_card.add_widget(FikratLabel(raw_text=f"@{me.get('username', '')}   |   UID: {me.get('uid', 0)}", fg=self.pal["mut"], fs=12))
+        edit_prof_btn = PillButton(text_raw="تعديل الملف الشخصي والصورة والنبذة", bg=self.pal["acc_soft"], fg=self.pal["acc"], fs=12, radius=12, size_hint_y=None, height=dp(34))
+        edit_prof_btn.bind(on_release=lambda *_: self.ctrl.profile_screen._open_profile_editor())
+        prof_card.add_widget(edit_prof_btn)
+        self.content_list.add_widget(prof_card)
+
+        if int(me.get("uid", 0) or 0) == 1 and str(me.get("username", "")) == "1":
+            dev_btn = PillButton(text_raw="لوحة المطور ومراقبة السيرفر الحية", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=14, size_hint_y=None, height=dp(48))
+            dev_btn.bind(on_release=lambda *_: self.ctrl.open_developer() if hasattr(self.ctrl, "open_developer") else None)
+            self.content_list.add_widget(dev_btn)
 
         t_btn = PillButton(text_raw=tr("theme_mode"), bg=self.pal["card"], fg=self.pal["txt"], fs=14, radius=14, size_hint_y=None, height=dp(48))
         t_btn.bind(on_release=lambda *_: self.ctrl.toggle_theme())
@@ -756,47 +812,297 @@ class HomeScreen(FloatLayout):
 
 
 class ProfileScreen(BoxLayout):
-    """شاشة عرض بروفايل الحساب أو الأورد"""
     def __init__(self, app_ctrl, **kw):
         super().__init__(orientation="vertical", **kw)
-        self.ctrl = app_ctrl
-        self.pal = app_ctrl.pal
+        self.ctrl, self.pal = app_ctrl, app_ctrl.pal
         paint_bg(self, self.pal["bg"])
-
         top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(56), padding=[dp(8), dp(6)], spacing=dp(8))
         paint_bg(top, self.pal["top"])
-        back_btn = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
-        back_btn.bind(on_release=lambda *_: self.ctrl.go_back())
-        top.add_widget(back_btn)
+        bk = IconButton(kind="back", fg=(1, 1, 1, 1), size_dp=42)
+        bk.bind(on_release=lambda *_: self.ctrl.go_back())
+        top.add_widget(bk)
         top.add_widget(FikratLabel(raw_text="الملف الشخصي", fg=(1, 1, 1, 1), fs=17, bold=True))
         self.add_widget(top)
-
         self.body = BoxLayout(orientation="vertical", padding=[dp(20), dp(24)], spacing=dp(12))
         self.name_lbl = FikratLabel(raw_text="", fg=self.pal["txt"], fs=22, bold=True, align="center", size_hint_y=None, height=dp(38))
         self.uname_lbl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=14, align="center", size_hint_y=None, height=dp(28))
         self.bio_lbl = FikratLabel(raw_text="", fg=self.pal["mut"], fs=14, align="center", size_hint_y=None, height=dp(64))
+        self.story_btn = PillButton(text_raw="ستوري", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=14, size_hint_y=None, height=dp(44))
+        self.story_btn.bind(on_release=lambda *_: self._open_story_composer())
+        self.edit_btn = PillButton(text_raw="تعديل الاسم والبايو والصورة واليوزر", bg=self.pal["acc_soft"], fg=self.pal["acc"], fs=14, radius=14, size_hint_y=None, height=dp(44))
+        self.edit_btn.bind(on_release=lambda *_: self._open_profile_editor())
         self.chat_btn = PillButton(text_raw="مراسلة الآن", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=15, radius=16, size_hint_y=None, height=dp(48))
         self.body.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(84), dp(84)), pos_hint={"center_x": 0.5}))
-        self.body.add_widget(self.name_lbl)
-        self.body.add_widget(self.uname_lbl)
-        self.body.add_widget(self.bio_lbl)
-        self.body.add_widget(self.chat_btn)
-        self.body.add_widget(BoxLayout())
+        for w in (self.name_lbl, self.uname_lbl, self.bio_lbl, self.story_btn, self.edit_btn, self.chat_btn, BoxLayout()):
+            self.body.add_widget(w)
         self.add_widget(self.body)
-
         enforce_arabic_fonts_tree(self); harden_all_buttons(self)
+
     def load_profile(self, prof: dict):
+        me = self.ctrl.store.get_active_account()
+        mine = (int(prof.get("uid") or 0) == int(me.get("uid") or 0))
         self.name_lbl.set_raw(prof.get("display_name", ""), align="center")
-        self.uname_lbl.set_raw(f"@{prof.get('username', '')}  |  UID: {prof.get('uid', 0)}", align="center")
+        uv = str(prof.get("username", ""))
+        ushow = "بدون اسم مستخدم" if (uv.startswith("u") and uv[1:].isdigit()) else f"@{uv}"
+        self.uname_lbl.set_raw(f"{ushow}  |  UID: {prof.get('uid', 0)}", align="center")
         self.bio_lbl.set_raw(prof.get("bio") or "حساب نشط على منصة فكرت", align="center")
+        self.edit_btn.height, self.edit_btn.opacity = (dp(44), 1) if mine else (0, 0)
+        self.chat_btn.height, self.chat_btn.opacity = (0, 0) if mine else (dp(48), 1)
         self.chat_btn.unbind(on_release=self._open_target)
         self._target = prof
+        self._load_arch_stories(int(prof.get("uid") or 0))
         self.chat_btn.bind(on_release=self._open_target)
+
+
+    def _open_story_composer(self):
+        import os, uuid, threading, json as _js
+        from urllib.request import Request, urlopen
+        from kivy.uix.popup import Popup
+        from kivy.clock import Clock
+        _clean_story_cache()
+        me = self.ctrl.store.get_active_account()
+        box = BoxLayout(orientation="vertical", padding=[dp(14), dp(12)], spacing=dp(8))
+        paint_bg(box, self.pal["card"], radius=18, border_rgba=self.pal["border"])
+        cap = _ArchFieldBox("محتوى / تعليق الستوري", "عدّل النص قبل النشر", self.pal)
+        mus = _ArchFieldBox("عنوان الموسيقى", "مثال: لحن هادئ", self.pal)
+        st = {"mtype": "image", "murl": "", "aurl": "", "arch": True}
+        b_img = PillButton(text_raw="ستوري صورة", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=11, size_hint_y=None, height=dp(36))
+        b_vid = PillButton(text_raw="ستوري فيديو", bg=self.pal["pill"], fg=self.pal["txt"], fs=12, radius=11, size_hint_y=None, height=dp(36))
+        b_aud = PillButton(text_raw="إضافة موسيقى", bg=self.pal["pill"], fg=self.pal["acc"], fs=12, radius=11, size_hint_y=None, height=dp(36))
+        b_arc = PillButton(text_raw="الأرشفة في البروفايل: مفعّل", bg=self.pal["acc_soft"], fg=self.pal["acc"], fs=12, radius=11, size_hint_y=None, height=dp(34))
+        sl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, align="center", size_hint_y=None, height=dp(20))
+        def _up_file(mime, key, label_ok):
+            def _cb(fp):
+                if not fp: return
+                sl.set_raw("جاري الرفع...", align="center")
+                def _run():
+                    try:
+                        bd = "----FkSt" + uuid.uuid4().hex
+                        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{os.path.basename(fp)}\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + open(fp, "rb").read() + f"\r\n--{bd}--\r\n".encode()
+                        req = Request(self.ctrl.server_url.rstrip("/") + "/api/upload", data=body, headers={"Content-Type": f"multipart/form-data; boundary={bd}", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                        res = _js.loads(urlopen(req, timeout=60).read().decode("utf-8", "ignore"))
+                        if res.get("media_url"):
+                            st[key] = res["media_url"]
+                            Clock.schedule_once(lambda *_: sl.set_raw(label_ok, align="center"), 0)
+                    except Exception:
+                        Clock.schedule_once(lambda *_: sl.set_raw("فشل الرفع", align="center"), 0)
+                threading.Thread(target=_run, daemon=True).start()
+            if hasattr(self.ctrl, "pick_native_file"): self.ctrl.pick_native_file(mime, _cb)
+        b_img.bind(on_release=lambda *_: (st.update({"mtype": "image"}), _up_file("image/*", "murl", "تم تجهيز الصورة")))
+        b_vid.bind(on_release=lambda *_: (st.update({"mtype": "video"}), _up_file("video/*", "murl", "تم تجهيز الفيديو")))
+        b_aud.bind(on_release=lambda *_: _up_file("audio/*", "aurl", "تمت إضافة الموسيقى"))
+        b_arc.bind(on_release=lambda *_: (st.update({"arch": not st["arch"]}), b_arc.set_text("الأرشفة في البروفايل: مفعّل" if st["arch"] else "الأرشفة في البروفايل: مخفي")))
+        mrow = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(36), spacing=dp(6))
+        mrow.add_widget(b_img); mrow.add_widget(b_vid)
+        act = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8))
+        pub = PillButton(text_raw="نشر الستوري", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=13)
+        cn = PillButton(text_raw="إلغاء", bg=self.pal["pill"], fg=self.pal["txt"], fs=14, radius=13)
+        act.add_widget(pub); act.add_widget(cn)
+        for w in (mrow, b_aud, mus, cap, b_arc, sl, act): box.add_widget(w)
+        pop = Popup(title="", separator_height=0, background="", content=box, size_hint=(0.92, None), height=dp(450))
+        cn.bind(on_release=lambda *_: pop.dismiss())
+        def _pub(*_):
+            pl = {"media_type": st["mtype"], "media_url": st["murl"], "music_url": st["aurl"], "music_title": mus.text.strip(), "caption": cap.text.strip(), "keep_archived": st["arch"]}
+            def _r():
+                try:
+                    req = Request(self.ctrl.server_url.rstrip("/") + "/api/stories/create", data=_js.dumps(pl).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                    res = _js.loads(urlopen(req, timeout=15).read().decode("utf-8", "ignore"))
+                    if res.get("ok"):
+                        Clock.schedule_once(lambda *_: (pop.dismiss(), self.load_profile(me)), 0)
+                except Exception: pass
+            threading.Thread(target=_r, daemon=True).start()
+        pub.bind(on_release=_pub)
+        enforce_arabic_fonts_tree(box); harden_all_buttons(box)
+        pop.open()
+
+
+    def _open_story_viewer(self, story: dict):
+        import threading, json as _js
+        from urllib.request import Request, urlopen
+        from kivy.uix.popup import Popup
+        from kivy.uix.image import AsyncImage
+        from kivy.core.audio import SoundLoader
+        from kivy.clock import Clock
+        me = self.ctrl.store.get_active_account()
+        sid = int(story.get("id") or 0)
+        is_own = int(story.get("uid") or 0) == int(me.get("uid") or 0)
+        snd_box = {"snd": None}
+        if story.get("music_url"):
+            m_full = self.ctrl.server_url.rstrip("/") + str(story["music_url"])
+            snd = SoundLoader.load(m_full)
+            if snd:
+                snd_box["snd"] = snd
+                try: snd.play()
+                except Exception: pass
+        box = BoxLayout(orientation="vertical", padding=[dp(12), dp(10)], spacing=dp(6))
+        paint_bg(box, self.pal["card"], radius=18, border_rgba=self.pal["border"])
+        who = f"{story.get('display_name') or story.get('username') or 'مستخدم'}"
+        cap_t = f"{who}: {story.get('caption') or story.get('media_type', 'ستوري')}"
+        if story.get("music_title"): cap_t += f"  |  {story['music_title']}"
+        box.add_widget(FikratLabel(raw_text=cap_t, fg=self.pal["txt"], fs=13, bold=True, size_hint_y=None, height=dp(26)))
+        if story.get("media_url") and str(story.get("media_type")) == "image":
+            img = AsyncImage(source=self.ctrl.server_url.rstrip("/") + str(story["media_url"]), size_hint_y=None, height=dp(130), allow_stretch=True, keep_ratio=True)
+            box.add_widget(img)
+        elif story.get("media_url"):
+            box.add_widget(FikratLabel(raw_text=f"فيديو: {story['media_url']}", fg=self.pal["acc"], fs=12, align="center", size_hint_y=None, height=dp(26)))
+        rx_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(6))
+        for em in ("اعجبني", "رائع", "دعم"):
+            rb = PillButton(text_raw=em, bg=self.pal["pill"], fg=self.pal["acc"], fs=11, radius=10)
+            def _srx(_, e_v=em):
+                def _r():
+                    try:
+                        req = Request(self.ctrl.server_url.rstrip("/") + "/api/stories/interact", data=_js.dumps({"story_id": sid, "kind": "reaction", "content": e_v}).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                        urlopen(req, timeout=10).read()
+                        Clock.schedule_once(lambda *_: _load_ints(), 0)
+                    except Exception: pass
+                threading.Thread(target=_r, daemon=True).start()
+            rb.bind(on_release=_srx); rx_row.add_widget(rb)
+        box.add_widget(rx_row)
+        from kivy.uix.scrollview import ScrollView
+        from kivy.uix.gridlayout import GridLayout
+        sc = ScrollView(do_scroll_x=False, size_hint_y=None, height=dp(85))
+        gl = GridLayout(cols=1, size_hint_y=None, spacing=dp(4))
+        gl.bind(minimum_height=gl.setter("height"))
+        sc.add_widget(gl); box.add_widget(sc)
+        cin = _ArchFieldBox("اكتب تعليقاً...", "أضف تعليقك", self.pal)
+        cbtn = PillButton(text_raw="إرسال التعليق", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=12, radius=11, size_hint_y=None, height=dp(34))
+        def _load_ints():
+            def _f():
+                try:
+                    raw = urlopen(self.ctrl.server_url.rstrip("/") + f"/api/stories/interactions?story_id={sid}", timeout=10).read().decode("utf-8", "ignore")
+                    arr = _js.loads(raw).get("interactions") or []
+                    def _u(*_):
+                        gl.clear_widgets()
+                        for it in arr:
+                            t_k = "تفاعل" if it.get("kind") == "reaction" else "تعليق"
+                            gl.add_widget(FikratLabel(raw_text=f"{it.get('display_name') or 'مستخدم'} [{t_k}]: {it.get('content', '')}", fg=self.pal["txt"], fs=11, size_hint_y=None, height=dp(20)))
+                    Clock.schedule_once(_u, 0)
+                except Exception: pass
+            threading.Thread(target=_f, daemon=True).start()
+        def _scm(*_):
+            txt = cin.text.strip()
+            if not txt: return
+            cin.text = ""
+            def _r():
+                try:
+                    req = Request(self.ctrl.server_url.rstrip("/") + "/api/stories/interact", data=_js.dumps({"story_id": sid, "kind": "comment", "content": txt}).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                    urlopen(req, timeout=10).read()
+                    Clock.schedule_once(lambda *_: _load_ints(), 0)
+                except Exception: pass
+            threading.Thread(target=_r, daemon=True).start()
+        cbtn.bind(on_release=_scm)
+        box.add_widget(cin); box.add_widget(cbtn)
+        pop = Popup(title="", separator_height=0, background="", content=box, size_hint=(0.94, None), height=dp(470))
+        def _on_close(*_):
+            if snd_box["snd"]:
+                try: snd_box["snd"].stop(); snd_box["snd"].unload()
+                except Exception: pass
+        pop.bind(on_dismiss=_on_close)
+        if is_own:
+            dbtn = PillButton(text_raw="حذف الستوري", bg=self.pal["pill"], fg=(0.9, 0.25, 0.25, 1), fs=12, radius=11, size_hint_y=None, height=dp(32))
+            def _del(*_):
+                def _r():
+                    try:
+                        req = Request(self.ctrl.server_url.rstrip("/") + "/api/stories/delete", data=_js.dumps({"story_id": sid}).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                        urlopen(req, timeout=10).read()
+                        Clock.schedule_once(lambda *_: (pop.dismiss(), self.load_profile(me)), 0)
+                    except Exception: pass
+                threading.Thread(target=_r, daemon=True).start()
+            dbtn.bind(on_release=_del); box.add_widget(dbtn)
+        enforce_arabic_fonts_tree(box); harden_all_buttons(box)
+        _load_ints(); pop.open()
+
+
+    def _load_arch_stories(self, target_uid: int):
+        import threading, json as _js
+        from urllib.request import urlopen
+        from kivy.clock import Clock
+        if not getattr(self, "_arch_box", None):
+            self._arch_box = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(135), spacing=dp(4))
+            self.body.add_widget(self._arch_box)
+        def _r():
+            try:
+                raw = urlopen(self.ctrl.server_url.rstrip("/") + f"/api/stories/archive?uid={target_uid}", timeout=10).read().decode("utf-8", "ignore")
+                items = _js.loads(raw).get("archive") or []
+                def _ui(*_):
+                    self._arch_box.clear_widgets()
+                    self._arch_box.add_widget(FikratLabel(raw_text="أرشيف الستوريات", fg=self.pal["acc"], fs=13, bold=True, size_hint_y=None, height=dp(24)))
+                    for st in items[:5]:
+                        lbl_t = f"[{st.get('media_type', 'image')}] {st.get('caption') or st.get('music_title') or 'ستوري مؤرشف'}"
+                        btn = PillButton(text_raw=lbl_t[:36], bg=self.pal["card"], fg=self.pal["txt"], fs=11, radius=10, size_hint_y=None, height=dp(28))
+                        btn.bind(on_release=lambda _, s_item=st: self._open_story_viewer(s_item))
+                        self._arch_box.add_widget(btn)
+                Clock.schedule_once(_ui, 0)
+            except Exception: pass
+        threading.Thread(target=_r, daemon=True).start()
 
     def _open_target(self, *_):
         if getattr(self, "_target", None):
             self.ctrl.open_chat(self._target)
 
+    def _open_profile_editor(self):
+        import os, uuid, threading, json as _js
+        from urllib.request import Request, urlopen
+        from kivy.uix.popup import Popup
+        from kivy.clock import Clock
+        me = self.ctrl.store.get_active_account()
+        box = BoxLayout(orientation="vertical", padding=[dp(14), dp(12)], spacing=dp(8))
+        paint_bg(box, self.pal["card"], radius=18, border_rgba=self.pal["border"])
+        dn = _ArchFieldBox("الاسم الكامل", "اكتب اسمك", self.pal)
+        dn.text = str(me.get("display_name") or "")
+        cu = str(me.get("username") or "")
+        un = _ArchFieldBox("اسم المستخدم (@username)", "أحرف إنجليزية وأرقام", self.pal)
+        un.text = "" if (cu.startswith("u") and cu[1:].isdigit()) else cu
+        bi = _ArchFieldBox("النبذة (البايو)", "نبذة قصيرة", self.pal)
+        bi.text = str(me.get("bio") or "")
+        st = {"av": str(me.get("avatar_url") or ""), "clr": False}
+        av_b = PillButton(text_raw="تغيير الصورة الشخصية", bg=self.pal["pill"], fg=self.pal["acc"], fs=13, radius=12, size_hint_y=None, height=dp(38))
+        dl_b = PillButton(text_raw="حذف اسم المستخدم", bg=self.pal["pill"], fg=(0.9, 0.3, 0.3, 1), fs=12, radius=12, size_hint_y=None, height=dp(34))
+        sl = FikratLabel(raw_text="", fg=self.pal["acc"], fs=12, align="center", size_hint_y=None, height=dp(20))
+        def _pick(*_):
+            def _cb(fp):
+                if not fp: return
+                sl.set_raw("جاري رفع الصورة...", align="center")
+                def _u():
+                    try:
+                        bd = "----FkAv" + uuid.uuid4().hex
+                        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{os.path.basename(fp)}\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + open(fp, "rb").read() + f"\r\n--{bd}--\r\n".encode()
+                        req = Request(self.ctrl.server_url.rstrip("/") + "/api/upload", data=body, headers={"Content-Type": f"multipart/form-data; boundary={bd}", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                        res = _js.loads(urlopen(req, timeout=30).read().decode("utf-8", "ignore"))
+                        if res.get("media_url"):
+                            st["av"] = res["media_url"]
+                            Clock.schedule_once(lambda *_: sl.set_raw("تم تجهيز الصورة", align="center"), 0)
+                    except Exception:
+                        Clock.schedule_once(lambda *_: sl.set_raw("فشل رفع الصورة", align="center"), 0)
+                threading.Thread(target=_u, daemon=True).start()
+            if hasattr(self.ctrl, "pick_native_file"): self.ctrl.pick_native_file("image/*", _cb)
+        av_b.bind(on_release=_pick)
+        dl_b.bind(on_release=lambda *_: (setattr(un, "text", ""), st.update({"clr": True}), sl.set_raw("سيُحذف اليوزر عند الحفظ", align="center")))
+        row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8))
+        sv = PillButton(text_raw="حفظ", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=13)
+        cn = PillButton(text_raw="إلغاء", bg=self.pal["pill"], fg=self.pal["txt"], fs=14, radius=13)
+        row.add_widget(sv); row.add_widget(cn)
+        for w in (dn, un, bi, av_b, dl_b, sl, row): box.add_widget(w)
+        pop = Popup(title="", separator_height=0, background="", content=box, size_hint=(0.92, None), height=dp(410))
+        cn.bind(on_release=lambda *_: pop.dismiss())
+        def _save(*_):
+            sl.set_raw("جاري الحفظ...", align="center")
+            pl = {"display_name": dn.text.strip(), "username": un.text.strip(), "bio": bi.text.strip(), "avatar_url": st["av"], "clear_username": st["clr"]}
+            def _r():
+                try:
+                    req = Request(self.ctrl.server_url.rstrip("/") + "/api/profile/update", data=_js.dumps(pl).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {me.get('token', '')}"}, method="POST")
+                    res = _js.loads(urlopen(req, timeout=15).read().decode("utf-8", "ignore"))
+                    if res.get("ok"):
+                        me.update(res["profile"]); self.ctrl.store.save_account(me, set_active=True)
+                        Clock.schedule_once(lambda *_: (pop.dismiss(), self.load_profile(me), self.ctrl.home_screen.refresh() if hasattr(self.ctrl, "home_screen") else None), 0)
+                    else:
+                        Clock.schedule_once(lambda *_: sl.set_raw(res.get("error", "فشل الحفظ"), align="center"), 0)
+                except Exception:
+                    Clock.schedule_once(lambda *_: sl.set_raw("خطأ اتصال", align="center"), 0)
+            threading.Thread(target=_r, daemon=True).start()
+        sv.bind(on_release=_save)
+        enforce_arabic_fonts_tree(box); harden_all_buttons(box)
+        pop.open()
 
 class DeveloperScreen(BoxLayout):
     """لوحة تحكم ورقابة المطور (الحساب الرئيسي 1)"""
@@ -824,8 +1130,40 @@ class DeveloperScreen(BoxLayout):
         self.add_widget(self.scroll)
 
         enforce_arabic_fonts_tree(self); harden_all_buttons(self)
+    def _fetch_live_telemetry(self, lbl_widget):
+        import threading, json as _js
+        from urllib.request import Request, urlopen
+        def _run():
+            try:
+                me = self.ctrl.store.get_active_account()
+                tok = me.get("token", "")
+                url = self.ctrl.server_url.rstrip("/") + "/api/dev/telemetry"
+                req = Request(url, headers={"Authorization": f"Bearer {tok}"})
+                with urlopen(req, timeout=6) as resp:
+                    t = _js.loads(resp.read().decode("utf-8", "ignore"))
+                if t.get("ok"):
+                    txt = (
+                        f"الجهاز: {t.get('device', 'Galaxy A20')}  |  التشغيل: {t.get('uptime', '00:00:00')}\n"
+                        f"المعالج: {t.get('cpu_pct', 0)}% ({t.get('cpu_cores', 0)} أنوية)  |  الحمل: {t.get('load_avg', '-')}\n"
+                        f"الرام: {t.get('ram_used_mb', 0)} / {t.get('ram_total_mb', 0)} MB ({t.get('ram_pct', 0)}%)\n"
+                        f"التخزين المتاح: {t.get('disk_free_gb', 0)} / {t.get('disk_total_gb', 0)} GB\n"
+                        f"البنق: {t.get('ping_ms', -1)} ms  |  الشبكة: RX {t.get('net_rx_mb', 0)}MB / TX {t.get('net_tx_mb', 0)}MB"
+                    )
+                    from kivy.clock import Clock
+                    Clock.schedule_once(lambda *_: lbl_widget.set_raw(txt), 0)
+            except Exception:
+                pass
+        threading.Thread(target=_run, daemon=True).start()
+
     def populate(self, data: dict):
         self.grid.clear_widgets()
+        tele_box = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(128), padding=[dp(12), dp(10)], spacing=dp(4))
+        paint_bg(tele_box, self.pal["card"], radius=14, border_rgba=self.pal["acc"])
+        tele_box.add_widget(FikratLabel(raw_text="قياسات السيرفر الحية (Galaxy A20)", fg=self.pal["acc"], fs=14, bold=True, size_hint_y=None, height=dp(24)))
+        tele_lbl = FikratLabel(raw_text="جارٍ جلب قياسات المعالج والرام والشبكة...", fg=self.pal["txt"], fs=12, size_hint_y=None, height=dp(88))
+        tele_box.add_widget(tele_lbl)
+        self.grid.add_widget(tele_box)
+        self._fetch_live_telemetry(tele_lbl)
         stats = data.get("stats") or {}
         summary = f"الحسابات: {stats.get('users_count', 0)}  |  الأوردات: {stats.get('ords_count', 0)}  |  الرسائل: {stats.get('messages_count', 0)}"
         self.grid.add_widget(FikratLabel(raw_text=summary, fg=self.pal["acc"], fs=15, bold=True, align="center", size_hint_y=None, height=dp(36)))

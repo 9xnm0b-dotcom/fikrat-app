@@ -240,8 +240,32 @@ class FikratController:
     def auth_login(self, username: str, password: str):
         self._api_async("POST", "/api/auth/login", {"username": username, "password": password}, on_done=self._on_auth_done)
 
-    def auth_register(self, username: str, display_name: str, password: str):
-        self._api_async("POST", "/api/auth/register", {"username": username, "display_name": display_name, "password": password}, on_done=self._on_auth_done)
+    def auth_send_code(self, email: str, purpose: str = "register", on_done=None):
+        def _cb(res):
+            if isinstance(res, dict) and res.get("ok"):
+                self.banner.notify(str(res.get("message") or "تم إرسال الكود إلى بريدك الإلكتروني"))
+            else:
+                err = res.get("error") if isinstance(res, dict) else "تعذر إرسال الكود"
+                self.banner.notify(str(err), is_error=True)
+            if callable(on_done):
+                on_done(res)
+        self._api_async("POST", "/api/auth/send_code", {"email": email, "purpose": purpose}, on_done=_cb)
+
+    def auth_register(self, username: str, display_name: str, password: str, email: str = "", code: str = ""):
+        self._api_async(
+            "POST",
+            "/api/auth/register",
+            {"username": username, "display_name": display_name, "email": email, "code": code, "password": password},
+            on_done=self._on_auth_done,
+        )
+
+    def auth_reset_password(self, email: str, code: str, new_password: str):
+        self._api_async(
+            "POST",
+            "/api/auth/reset_password",
+            {"email": email, "code": code, "new_password": new_password},
+            on_done=self._on_auth_done,
+        )
 
     def _on_auth_done(self, res: dict):
         try:

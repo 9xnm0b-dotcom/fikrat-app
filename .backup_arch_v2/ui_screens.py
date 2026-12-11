@@ -452,45 +452,63 @@ class AuthScreen(BoxLayout):
 
 
 class SideMenuOverlay(FloatLayout):
-    """قائمة الثلاث خطوط الجانبية (تحتوي لوحة المطور حصراً لحساب UID=1)"""
+    """القائمة الجانبية المعمارية المطابقة لنموذج فكرت مع جميع الأقسام ولوحة المطور لـ UID=1"""
     def __init__(self, app_ctrl, **kw):
         super().__init__(size_hint=(1, 1), **kw)
         self.ctrl = app_ctrl
         self.pal = app_ctrl.pal
 
-        backdrop = ClickBox(bg=(0, 0, 0, 0.45), radius=0, size_hint=(1, 1))
+        backdrop = ClickBox(bg=(0, 0, 0, 0.52), radius=0, size_hint=(1, 1))
         backdrop.bind(on_release=lambda *_: self.ctrl.close_side_menu())
         self.add_widget(backdrop)
 
-        drawer = BoxLayout(orientation="vertical", size_hint=(0.76, 1), pos_hint={"x": 0, "y": 0}, padding=[dp(16), dp(24)], spacing=dp(12))
+        drawer = BoxLayout(orientation="vertical", size_hint=(0.78, 1), pos_hint={"right": 1, "y": 0}, spacing=dp(4))
         paint_bg(drawer, self.pal["card"], radius=0, border_rgba=self.pal["border"])
 
         me = self.ctrl.store.get_active_account()
         uid = int(me.get("uid", 0))
-        drawer.add_widget(FikratLogoWidget(size_hint=(None, None), size=(dp(64), dp(64))))
-        drawer.add_widget(FikratLabel(raw_text=me.get("display_name", "مستخدم"), fg=self.pal["txt"], fs=17, bold=True, size_hint_y=None, height=dp(28)))
-        drawer.add_widget(FikratLabel(raw_text=f"@{me.get('username', '')}  |  UID: {uid}", fg=self.pal["acc"], fs=12, size_hint_y=None, height=dp(22)))
+        dname = str(me.get("display_name") or "مستخدم فكرت")
+        uname = str(me.get("username") or "user")
 
-        # زر لوحة تحكم المطور يظهر حصراً في قائمة الثلاث خطوط لحساب UID = 1
+        # رأس القائمة الجانبية الملون مع الصورة الدائرية الكبيرة والاسم واليوزر
+        head = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(168), padding=[dp(18), dp(22), dp(18), dp(14)], spacing=dp(6))
+        paint_bg(head, self.pal["top"], radius=0)
+        av = _make_tg_avatar(dname, self.pal, size_dp=64, show_online=True)
+        av.pos_hint = {"center_x": 0.5}
+        head.add_widget(av)
+        head.add_widget(FikratLabel(raw_text=dname, fg=(1, 1, 1, 1), fs=17, bold=True, align="center", size_hint_y=None, height=dp(26)))
+        head.add_widget(FikratLabel(raw_text=f"@{uname}", fg=(0.86, 0.90, 0.98, 1), fs=12, align="center", size_hint_y=None, height=dp(20)))
+        drawer.add_widget(head)
+
+        body = BoxLayout(orientation="vertical", padding=[dp(14), dp(10)], spacing=dp(6))
+
+        def _menu_item(title_txt, icon_k, cb, text_col=None, bg_col=None):
+            row = ClickBox(bg=bg_col or (0, 0, 0, 0), radius=12, orientation="horizontal", size_hint_y=None, height=dp(44), padding=[dp(12), dp(6)], spacing=dp(12))
+            ic = IconButton(kind=icon_k, fg=text_col or self.pal["acc"], size_dp=24)
+            ic.pos_hint = {"center_y": 0.5}
+            row.add_widget(ic)
+            row.add_widget(FikratLabel(raw_text=title_txt, fg=text_col or self.pal["txt"], fs=14, bold=True))
+            row.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), cb()))
+            body.add_widget(row)
+
         if uid == 1:
-            dev_btn = PillButton(text_raw=tr("dev_panel"), bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=14, radius=14, size_hint_y=None, height=dp(44))
-            dev_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.open_developer_console()))
-            drawer.add_widget(dev_btn)
+            _menu_item(tr("dev_panel"), "settings", lambda: self.ctrl.open_developer_console(), text_col=(1, 1, 1, 1), bg_col=self.pal["acc"])
 
-        prof_btn = PillButton(text_raw="ملفي الشخصي", bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=14, size_hint_y=None, height=dp(42))
-        prof_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.open_profile(me.get("username", ""))))
-        drawer.add_widget(prof_btn)
+        _menu_item(tr("my_profile"), "contacts", lambda: self.ctrl.open_profile(uname))
+        _menu_item(tr("saved_msgs"), "chat", lambda: self.ctrl.open_profile(uname))
+        _menu_item(tr("groups"), "accounts", lambda: getattr(self.ctrl, "go_home", lambda: None)())
+        _menu_item(tr("theme_mode"), "settings", lambda: self.ctrl.toggle_theme())
+        _menu_item(f"{'اللغة: العربية' if get_language() == 'ar' else 'Language: English'}", "settings", lambda: self.ctrl.toggle_language())
+        _menu_item(tr("privacy"), "settings", lambda: self.ctrl.open_profile(uname))
 
-        theme_btn = PillButton(text_raw=tr("theme_mode"), bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=14, size_hint_y=None, height=dp(42))
-        theme_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.toggle_theme()))
-        drawer.add_widget(theme_btn)
+        body.add_widget(BoxLayout())
 
-        lang_btn = PillButton(text_raw=f"{'تبديل اللغة إلى الإنجليزية' if get_language() == 'ar' else 'Switch to Arabic'}", bg=self.pal["pill"], fg=self.pal["txt"], fs=13, radius=14, size_hint_y=None, height=dp(42))
-        lang_btn.bind(on_release=lambda *_: (self.ctrl.close_side_menu(), self.ctrl.toggle_language()))
-        drawer.add_widget(lang_btn)
+        # خط فاصل + زر تسجيل الخروج باللون الأحمر في أسفل القائمة تماماً كما في النموذج
+        _menu_item(tr("logout"), "back", lambda: getattr(self.ctrl, "logout", lambda: self.ctrl.go_home())(), text_col=self.pal["danger"])
 
-        drawer.add_widget(BoxLayout())
+        drawer.add_widget(body)
         self.add_widget(drawer)
+        enforce_arabic_fonts_tree(self); harden_all_buttons(self)
 
 
 class HomeScreen(FloatLayout):
@@ -507,8 +525,8 @@ class HomeScreen(FloatLayout):
         self.add_widget(self.main_col)
         from kivy.uix.floatlayout import FloatLayout
         _fab_layer = FloatLayout(size_hint=(1, 1))
-        self._fab_btn = IconButton(kind="chat", fg=(1, 1, 1, 1), bg=self.pal["acc"], size_dp=54, radius=27)
-        self._fab_btn.pos_hint = {"right": 0.95, "y": 0.115}
+        self._fab_btn = PillButton(text_raw="+", bg=self.pal["acc"], fg=(1, 1, 1, 1), fs=26, radius=28, size_hint=(None, None), size=(dp(56), dp(56)))
+        self._fab_btn.pos_hint = {"x": 0.05, "y": 0.115}
         self._fab_btn.bind(on_release=lambda *_: self.select_tab("contacts"))
         _fab_layer.add_widget(self._fab_btn)
         self.add_widget(_fab_layer)
