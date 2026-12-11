@@ -61,6 +61,7 @@ def request_feature_permission(feature: str, store=None, on_ready=None):
     """يطلب الإذن المحدد للشيء المحدد عند أول استخدام له فقط"""
     feature_map = {
         "mic": ["android.permission.RECORD_AUDIO"],
+        "contacts": ["android.permission.READ_CONTACTS"],
         "camera": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
         "media": [
             "android.permission.READ_MEDIA_IMAGES",
@@ -98,3 +99,64 @@ def request_feature_permission(feature: str, store=None, on_ready=None):
 
     _call_android_request(perms, callback=on_ready)
     return True
+
+
+def trigger_notification_and_vibrate(title: str, message: str, vibrate_ms: int = 120):
+    """إطلاق إشعار أندرويد حقيقي واهتزاز عبر مكتبة plyer"""
+    try:
+        from plyer import vibrator
+        vibrator.vibrate(time=vibrate_ms / 1000.0)
+    except Exception:
+        pass
+    try:
+        from plyer import notification
+        notification.notify(
+            title=str(title or "فكرت"),
+            message=str(message or ""),
+            app_name="فكرت",
+            timeout=5
+        )
+    except Exception:
+        pass
+
+
+def encrypt_local_text(plain_text: str, secret_key: str) -> str:
+    """تشفير البيانات محلياً عبر AES-256 (pycryptodome)"""
+    try:
+        import hashlib, base64
+        from Crypto.Cipher import AES
+        key = hashlib.sha256(secret_key.encode("utf-8")).digest()
+        cipher = AES.new(key, AES.MODE_EAX)
+        ciphertext, tag = cipher.encrypt_and_digest(plain_text.encode("utf-8"))
+        return base64.b64encode(cipher.nonce + tag + ciphertext).decode("ascii")
+    except Exception:
+        return plain_text
+
+
+def decrypt_local_text(enc_text: str, secret_key: str) -> str:
+    """فك تشفير البيانات المحلية AES-256"""
+    try:
+        import hashlib, base64
+        from Crypto.Cipher import AES
+        raw = base64.b64decode(enc_text.encode("ascii"))
+        key = hashlib.sha256(secret_key.encode("utf-8")).digest()
+        cipher = AES.new(key, AES.MODE_EAX, nonce=raw[:16])
+        return cipher.decrypt_and_verify(raw[32:], raw[16:32]).decode("utf-8")
+    except Exception:
+        return enc_text
+
+
+def get_launch_deep_link() -> str:
+    """قراءة الرابط العميق fikrat:// عند فتح التطبيق عبر رابط خارجي"""
+    if not _is_android():
+        return ""
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        intent = PythonActivity.mActivity.getIntent()
+        if intent:
+            uri = intent.getDataString()
+            return str(uri) if uri else ""
+    except Exception:
+        pass
+    return ""

@@ -357,3 +357,36 @@ class CircularCameraOverlay(FloatLayout):
         res = self.recorder.stop(cancel=cancel)
         if self.on_finish:
             self.on_finish(res)
+
+
+def compress_image(src_path: str, max_side: int = 1280, quality: int = 82) -> str:
+    """ضغط وتصغير الصور باستخدام Pillow لتسريع الرفع والحفاظ على الجودة"""
+    try:
+        from PIL import Image, ImageOps
+        _ensure_media_dir()
+        img = Image.open(src_path)
+        img = ImageOps.exif_transpose(img)
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        w, h = img.size
+        if max(w, h) > max_side:
+            ratio = max_side / float(max(w, h))
+            img = img.resize((int(w * ratio), int(h * ratio)), Image.Resampling.LANCZOS)
+        out_path = os.path.join(OUT_MEDIA_DIR, f"cmp_{uuid.uuid4().hex[:10]}.jpg")
+        img.save(out_path, "JPEG", quality=quality, optimize=True)
+        return out_path
+    except Exception:
+        return src_path
+
+
+def get_audio_info(audio_path: str, bars: int = 28) -> dict:
+    """استخراج مدة الصوت وموجته الصوتية عبر pydub أو wave"""
+    try:
+        from pydub import AudioSegment
+        seg = AudioSegment.from_file(audio_path)
+        dur = round(len(seg) / 1000.0, 2)
+        chunk = max(1, len(seg) // bars)
+        peaks = [min(1.0, max(0.12, seg[i * chunk:(i + 1) * chunk].rms / 12000.0)) for i in range(bars)]
+        return {"duration": dur, "peaks": peaks}
+    except Exception:
+        return {"duration": 0.0, "peaks": [0.25] * bars}
