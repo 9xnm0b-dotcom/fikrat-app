@@ -1,3 +1,4 @@
+from kivy.uix.widget import Widget
 import os
 
 # === نظام تبديل اللغة الفوري لشاشة تسجيل الدخول ===
