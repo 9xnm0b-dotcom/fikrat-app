@@ -53,8 +53,10 @@ jobs:
           FIKRAT_KEYSTORE_B64: ${{ secrets.FIKRAT_KEYSTORE_B64 }}
         run: |
           APK_IN=$(find bin -name "*.apk" | head -n 1)
-          if [ -n "$FIKRAT_KEYSTORE_B64" ]; then
-            echo "$FIKRAT_KEYSTORE_B64" | base64 -d > fikrat.p12
+          CLEAN_B64=$(printf "%s" "$FIKRAT_KEYSTORE_B64" | tr -d " \n\r\t")
+          echo "Cleaned B64 length: ${#CLEAN_B64}"
+          if [ -n "$CLEAN_B64" ]; then
+            printf "%s" "$CLEAN_B64" | base64 -d > fikrat.p12
             BUILD_TOOLS=$(find "$HOME/.buildozer/android/platform/android-sdk/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
             "$BUILD_TOOLS/zipalign" -f -v 4 "$APK_IN" bin/fikrat-aligned.apk
             "$BUILD_TOOLS/apksigner" sign --ks fikrat.p12 --ks-type PKCS12 --ks-pass pass:fikrat2026 --ks-key-alias fikrat_key --key-pass pass:fikrat2026 --out bin/fikrat-signed.apk bin/fikrat-aligned.apk
