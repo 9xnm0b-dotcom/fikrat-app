@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,ttf,json,xml
 source.exclude_dirs = tests,bin,.buildozer,.git,.github,data,backups,__pycache__
 version = 2.0.0
-requirements = python3,kivy==2.3.0,arabic-reshaper,python-bidi==0.4.2,pillow,pyjnius,plyer,openssl,sqlite3,requests,urllib3,certifi,charset-normalizer,idna,pycryptodome,ffpyplayer,pydub,websockets
+requirements = python3,kivy==2.3.0,arabic-reshaper,python-bidi==0.4.2,pillow,pyjnius,plyer,openssl,sqlite3,requests,urllib3,certifi,charset-normalizer,idna,pycryptodome,pydub,websockets
 orientation = portrait
 android.manifest.intent_filters = intent_filters.xml
 fullscreen = 0

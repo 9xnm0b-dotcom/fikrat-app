@@ -35,7 +35,7 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           buildozer -v android debug > build.log 2>&1 || {
             echo "=== EXACT ERROR TRACEBACK ==="
-            tail -n 60 build.log
+            grep -E "Error|ERROR|Exception|failed|fatal|No matching" build.log | grep -v "^#" | tail -n 45
             exit 1
           }
 
